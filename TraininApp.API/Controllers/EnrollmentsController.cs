@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Http.Metadata;
+using TraininApp.API.Contracts.Enrollments;
 using TraininApp.Application.Abstractions;
 using TraininApp.Application.Features.Enrollments;
 
@@ -15,10 +16,11 @@ public sealed class EnrollmentsController(IDispatcher dispatcher) : ControllerBa
 	[HttpPost]
 	[EndpointSummary("Criar matrícula")]
 	[EndpointDescription("Matricula um membro em um plano de treinamento.")]
-	public async Task<IActionResult> Create(CreateEnrollmentCommand command, CancellationToken cancellationToken)
+	public async Task<IActionResult> Create(CreateEnrollmentRequest request, CancellationToken cancellationToken)
 	{
+		var command = new CreateEnrollmentCommand(request.MemberId, request.PlanId, request.StartDate);
 		var result = await dispatcher.Send(command, cancellationToken);
-		return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
+		return result.IsSuccess ? Ok(new EnrollmentResponse(result.Value)) : BadRequest(result.Error);
 	}
 
 	[HttpPut("{id:guid}/switch-plan")]

@@ -41,7 +41,7 @@ public sealed class AuthController(IIdentityService identityService) : Controlle
 	public async Task<IActionResult> Login(LoginRequest request, CancellationToken cancellationToken)
 	{
 		var result = await identityService.LoginAsync(new LoginData(request.UserName, request.Password), cancellationToken);
-		return result.IsSuccess ? Ok(result.Value) : Unauthorized(result.Error);
+		return result.IsSuccess ? Ok(ToResponse(result.Value!)) : Unauthorized(result.Error);
 	}
 
 	/// <summary>
@@ -55,7 +55,7 @@ public sealed class AuthController(IIdentityService identityService) : Controlle
 	public async Task<IActionResult> Refresh(RefreshTokenRequest request, CancellationToken cancellationToken)
 	{
 		var result = await identityService.RefreshAsync(request.RefreshToken, cancellationToken);
-		return result.IsSuccess ? Ok(result.Value) : Unauthorized(result.Error);
+		return result.IsSuccess ? Ok(ToResponse(result.Value!)) : Unauthorized(result.Error);
 	}
 
 	/// <summary>
@@ -134,4 +134,7 @@ public sealed class AuthController(IIdentityService identityService) : Controlle
 	}
 
 	private Guid GetUserId() => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+
+	private static AuthenticationResponse ToResponse(AuthenticationResult result) =>
+		new(result.AccessToken, result.ExpiresAtUtc, result.RefreshToken, result.UserName, result.Roles);
 }

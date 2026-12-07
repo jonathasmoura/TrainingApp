@@ -1,5 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using TraininApp.API.Contracts.Timeline;
+using TraininApp.Application.Common;
+using TraininApp.Application.Dtos;
 using TraininApp.Application.Interfaces;
 
 namespace TraininApp.API.Controllers;
@@ -25,7 +28,7 @@ public sealed class TimelineController(ITimelineService timelineService) : Contr
 			return BadRequest("page deve ser maior que zero e pageSize deve estar entre 1 e 100.");
 
 		var items = await timelineService.GetMemberTimelineAsync(memberId, from, to, type, page, pageSize, cancellationToken);
-		return Ok(new { items, page, pageSize });
+		return Ok(ToResponse(items));
 	}
 
 	/// <summary>Consulta o histórico de atividades de um profissional.</summary>
@@ -43,6 +46,19 @@ public sealed class TimelineController(ITimelineService timelineService) : Contr
 			return BadRequest("page deve ser maior que zero e pageSize deve estar entre 1 e 100.");
 
 		var items = await timelineService.GetProfessionalTimelineAsync(professionalId, from, to, type, page, pageSize, cancellationToken);
-		return Ok(new { items, page, pageSize });
+		return Ok(ToResponse(items));
 	}
+
+	private static TimelineResponse ToResponse(PagedResult<TimelineEntryDto> result) =>
+		new(result.Items.Select(item => new TimelineEntryResponse(
+			item.Id,
+			item.MemberId,
+			item.ProfessionalId,
+			item.EventType,
+			item.Title,
+			item.Description,
+			item.OccurredAtUtc,
+			item.RelatedEntityId,
+			item.RelatedEntityType)).ToList(), result.Page, result.PageSize,
+			result.TotalItems, result.TotalPages, result.HasNextPage, result.HasPreviousPage);
 }
