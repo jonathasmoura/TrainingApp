@@ -17,6 +17,9 @@ public sealed class AcademyDbContext(DbContextOptions<AcademyDbContext> options)
 	public DbSet<WorkoutPlan> WorkoutPlans => Set<WorkoutPlan>();
 	public DbSet<WorkoutItem> WorkoutItems => Set<WorkoutItem>();
 	public DbSet<TimelineEntry> TimelineEntries => Set<TimelineEntry>();
+	public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
+	public DbSet<PaymentOutboxMessage> PaymentOutboxMessages => Set<PaymentOutboxMessage>();
+	public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 	IQueryable<Member> IReadOnlyAcademyContext.Members => Members;
 	IQueryable<Professional> IReadOnlyAcademyContext.Professionals => Professionals;
 	IQueryable<Exercise> IReadOnlyAcademyContext.Exercises => Exercises;
@@ -41,6 +44,21 @@ public sealed class AcademyDbContext(DbContextOptions<AcademyDbContext> options)
 		b.Entity<TimelineEntry>().Property(x => x.OccurredAtUtc).IsRequired();
 		b.Entity<TimelineEntry>().HasIndex(x => new { x.MemberId, x.OccurredAtUtc });
 		b.Entity<TimelineEntry>().HasIndex(x => new { x.ProfessionalId, x.OccurredAtUtc });
+		b.Entity<IdempotencyRecord>().HasIndex(x => x.Key).IsUnique();
+		b.Entity<IdempotencyRecord>().Property(x => x.Key).HasMaxLength(128).IsRequired();
+		b.Entity<IdempotencyRecord>().Property(x => x.RequestFingerprint).HasMaxLength(64).IsRequired();
+		b.Entity<IdempotencyRecord>().Property(x => x.CreatedAtUtc).IsRequired();
+		b.Entity<PaymentOutboxMessage>().Property(x => x.CreatedAtUtc).IsRequired();
+		b.Entity<PaymentOutboxMessage>().Property(x => x.LastError).HasMaxLength(256);
+		b.Entity<PaymentOutboxMessage>().Property(x => x.RowVersion).IsRowVersion();
+		b.Entity<PaymentOutboxMessage>().HasIndex(x => new { x.ProcessedAtUtc, x.NextAttemptAtUtc, x.ClaimedAtUtc, x.CreatedAtUtc });
+		b.Entity<RefreshToken>().Property(x => x.TokenHash).HasMaxLength(64).IsRequired();
+		b.Entity<RefreshToken>().Property(x => x.CreatedAtUtc).IsRequired();
+		b.Entity<RefreshToken>().Property(x => x.ExpiresAtUtc).IsRequired();
+		b.Entity<RefreshToken>().Property(x => x.RowVersion).IsRowVersion();
+		b.Entity<RefreshToken>().HasIndex(x => x.TokenHash).IsUnique();
+		b.Entity<RefreshToken>().HasIndex(x => new { x.UserId, x.ExpiresAtUtc });
+		b.Entity<RefreshToken>().HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
 	}
 }
 

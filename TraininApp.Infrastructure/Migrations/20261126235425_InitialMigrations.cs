@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace TraininApp.Infrastructure.Migrations
 {
     /// <inheritdoc />
-    public partial class InitialMigrationsStart : Migration
+    public partial class InitialMigrations : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -92,6 +92,40 @@ namespace TraininApp.Infrastructure.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_Exercises", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "IdempotencyRecords",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    Key = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false),
+                    RequestFingerprint = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_IdempotencyRecords", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "PaymentOutboxMessages",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    MemberId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    InstallmentId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    ClaimedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    ProcessedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    NextAttemptAtUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    Attempts = table.Column<int>(type: "int", nullable: false),
+                    LastError = table.Column<string>(type: "nvarchar(256)", maxLength: 256, nullable: true),
+                    RowVersion = table.Column<byte[]>(type: "rowversion", rowVersion: true, nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_PaymentOutboxMessages", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
@@ -398,6 +432,12 @@ namespace TraininApp.Infrastructure.Migrations
                 filter: "[NormalizedUserName] IS NOT NULL");
 
             migrationBuilder.CreateIndex(
+                name: "IX_IdempotencyRecords_Key",
+                table: "IdempotencyRecords",
+                column: "Key",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
                 name: "IX_Installments_EnrollmentId",
                 table: "Installments",
                 column: "EnrollmentId");
@@ -413,6 +453,11 @@ namespace TraininApp.Infrastructure.Migrations
                 table: "Members",
                 column: "UserId",
                 unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_PaymentOutboxMessages_ProcessedAtUtc_NextAttemptAtUtc_ClaimedAtUtc_CreatedAtUtc",
+                table: "PaymentOutboxMessages",
+                columns: new[] { "ProcessedAtUtc", "NextAttemptAtUtc", "ClaimedAtUtc", "CreatedAtUtc" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_Professionals_LicenseNumber",
@@ -464,10 +509,16 @@ namespace TraininApp.Infrastructure.Migrations
                 name: "Exercises");
 
             migrationBuilder.DropTable(
+                name: "IdempotencyRecords");
+
+            migrationBuilder.DropTable(
                 name: "Installments");
 
             migrationBuilder.DropTable(
                 name: "Members");
+
+            migrationBuilder.DropTable(
+                name: "PaymentOutboxMessages");
 
             migrationBuilder.DropTable(
                 name: "Plans");

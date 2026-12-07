@@ -2,6 +2,7 @@ using Microsoft.OpenApi;
 using System.Reflection;
 using TraininApp.API.Realtime;
 using TraininApp.API.Swagger;
+using TraininApp.Application.Interfaces;
 using TraininApp.Infrastructure;
 using TraininApp.Infrastructure.Persistence;
 
@@ -79,6 +80,8 @@ builder.Services.AddSwaggerGen(options =>
 });
 builder.Services.AddSignalR();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddScoped<IPaymentNotifier, SignalRPaymentNotifier>();
+builder.Services.AddHostedService<PaymentOutboxProcessor>();
 
 var app = builder.Build();
 

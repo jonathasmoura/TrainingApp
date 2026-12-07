@@ -23,8 +23,13 @@ public sealed class InstallmentsController(IDispatcher dispatcher) : ControllerB
 	[EndpointDescription("Registra o pagamento de uma parcela usando o método informado.")]
 	public async Task<IActionResult> SettlePayment(Guid id, [FromQuery] EPaymentMethod paymentMethod, [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey, CancellationToken cancellationToken)
 	{
-		if (string.IsNullOrWhiteSpace(idempotencyKey)) return BadRequest(new { error = "Idempotency-Key is required." });
-		var result = await dispatcher.Send(new SettleInstallmentCommand(id, paymentMethod), cancellationToken);
-		return result.IsSuccess ? NoContent() : BadRequest(result.Error);
+		if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Trim().Length > 128)
+			return BadRequest(new { error = "Idempotency-Key is required and must be at most 128 characters." });
+
+		var result = await dispatcher.Send(new SettleInstallmentCommand(id, paymentMethod, idempotencyKey.Trim()), cancellationToken);
+		if (result.IsSuccess) return NoContent();
+		return result.Error?.Code is "idempotency_conflict" or "payment_conflict"
+			? Conflict(result.Error)
+			: BadRequest(result.Error);
 	}
 }

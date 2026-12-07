@@ -4,5 +4,5 @@ using TraininApp.Domain.Enums;
 
 namespace TraininApp.Application.Features.Installments;
 
-public sealed record SettleInstallmentCommand(Guid Id, EPaymentMethod PaymentMethod) : ICommand<Result>;
+public sealed record SettleInstallmentCommand(Guid Id, EPaymentMethod PaymentMethod, string IdempotencyKey) : ICommand<Result>;
 

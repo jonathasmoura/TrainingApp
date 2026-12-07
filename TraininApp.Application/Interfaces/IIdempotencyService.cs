@@ -1,8 +1,13 @@
+using TraininApp.Application.Common;
+
 namespace TraininApp.Application.Interfaces;
 
 public interface IIdempotencyService
 {
-	Task<bool> ExistsAsync(string key, CancellationToken cancellationToken = default);
-	Task StoreAsync(string key, TimeSpan duration, CancellationToken cancellationToken = default);
+	Task<Result> ExecuteAsync(
+		string key,
+		string requestFingerprint,
+		Func<CancellationToken, Task<Result>> operation,
+		CancellationToken cancellationToken = default);
 }
 

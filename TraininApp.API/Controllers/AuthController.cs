@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TraininApp.API.Contracts;
+using TraininApp.Application.DTOs;
 using TraininApp.Application.Interfaces;
 
 namespace TraininApp.API.Controllers;
@@ -20,13 +21,13 @@ public sealed class AuthController(IIdentityService identityService) : Controlle
 	/// </summary>
 	/// <param name="request">Os dados de registro contendo os detalhes do usuário.</param>
 	/// <param name="cancellationToken">O token de cancelamento.</param>
-	/// <response code="201">Retorna o perfil do usuário criado.</response>
+	/// <response code="201">Conta criada. Faça login para obter um token de acesso.</response>
 	/// <response code="400">Se os dados de registro forem inválidos.</response>
 	[HttpPost("register")]
 	public async Task<IActionResult> Register(RegisterRequest request, CancellationToken cancellationToken)
 	{
-		var result = await identityService.RegisterAsync(new TraininApp.Application.Interfaces.RegisterData(request.UserName, request.FirstName, request.LastName, request.Email, request.MobilePhone, request.AlternatePhone, request.Password, request.TaxId, request.BirthDate, request.GuardianName, request.GuardianTaxId), cancellationToken);
-		return result.IsSuccess ? StatusCode(StatusCodes.Status201Created, result.Value) : BadRequest(result.Error);
+		var result = await identityService.RegisterAsync(new RegisterData(request.UserName, request.FirstName, request.LastName, request.Email, request.MobilePhone, request.AlternatePhone, request.Password, request.TaxId, request.BirthDate, request.GuardianName, request.GuardianTaxId), cancellationToken);
+		return result.IsSuccess ? StatusCode(StatusCodes.Status201Created) : BadRequest(result.Error);
 	}
 
 	/// <summary>
@@ -39,7 +40,21 @@ public sealed class AuthController(IIdentityService identityService) : Controlle
 	[HttpPost("login")]
 	public async Task<IActionResult> Login(LoginRequest request, CancellationToken cancellationToken)
 	{
-		var result = await identityService.LoginAsync(new TraininApp.Application.Interfaces.LoginData(request.UserName, request.Password), cancellationToken);
+		var result = await identityService.LoginAsync(new LoginData(request.UserName, request.Password), cancellationToken);
+		return result.IsSuccess ? Ok(result.Value) : Unauthorized(result.Error);
+	}
+
+	/// <summary>
+	/// Renova o token de acesso e substitui o refresh token utilizado.
+	/// </summary>
+	/// <param name="request">A solicitação contendo o refresh token atual.</param>
+	/// <param name="cancellationToken">O token de cancelamento.</param>
+	/// <response code="200">Retorna um novo token de acesso e um novo refresh token.</response>
+	/// <response code="401">Se o refresh token for inválido, expirado ou já utilizado.</response>
+	[HttpPost("refresh")]
+	public async Task<IActionResult> Refresh(RefreshTokenRequest request, CancellationToken cancellationToken)
+	{
+		var result = await identityService.RefreshAsync(request.RefreshToken, cancellationToken);
 		return result.IsSuccess ? Ok(result.Value) : Unauthorized(result.Error);
 	}
 

@@ -4,10 +4,12 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using TraininApp.Application.Abstractions;
 using TraininApp.Application.Interfaces;
+using TraininApp.Domain.Interfaces;
 using TraininApp.Domain.Services;
 using TraininApp.Infrastructure.CQRS;
 using TraininApp.Infrastructure.Authentication;
 using TraininApp.Infrastructure.Persistence;
+using TraininApp.Infrastructure.Repositories;
 using TraininApp.Infrastructure.Services;
 
 namespace TraininApp.Infrastructure;
@@ -26,7 +28,7 @@ public static class DependencyInjection
 		services.AddScoped<IReadOnlyAcademyContext>(sp => sp.GetRequiredService<AcademyDbContext>());
 		services.AddScoped<IMemberRepository, MemberRepository>(); services.AddScoped<IProfessionalRepository, ProfessionalRepository>(); services.AddScoped<IExerciseRepository, ExerciseRepository>(); services.AddScoped<IPlanRepository, PlanRepository>(); services.AddScoped<IEnrollmentRepository, EnrollmentRepository>(); services.AddScoped<IInstallmentRepository, InstallmentRepository>(); services.AddScoped<IWorkoutPlanRepository, WorkoutPlanRepository>();
 		services.AddScoped<IEnrollmentDomainService, EnrollmentDomainService>(); services.AddScoped<IWorkoutPlanDomainService, WorkoutPlanDomainService>();
-		services.AddSingleton<ITokenBlacklistService, TokenBlacklistService>(); services.AddSingleton<IIdempotencyService, IdempotencyService>(); services.AddScoped<IPaymentNotifier, NullPaymentNotifier>();
+		services.AddSingleton<ITokenBlacklistService, TokenBlacklistService>(); services.AddScoped<IIdempotencyService, IdempotencyService>(); services.AddScoped<IPaymentOutboxWriter, PaymentOutboxWriter>();
 		services.AddScoped<ITokenService, JwtTokenService>();
 		services.AddScoped<IIdentityService, IdentityService>();
 		services.AddScoped<IPasswordResetEmailSender, PasswordResetEmailSender>();

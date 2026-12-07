@@ -1,7 +1,7 @@
 using TraininApp.Domain.Entities;
 using TraininApp.Domain.Enums;
 
-namespace TraininApp.Domain.Services;
+namespace TraininApp.Domain.Interfaces;
 
 public interface IEnrollmentDomainService
 {
@@ -10,4 +10,3 @@ public interface IEnrollmentDomainService
 	void CancelEnrollment(Enrollment enrollment);
 	void SettleInstallment(Installment installment, EPaymentMethod paymentMethod);
 }
-

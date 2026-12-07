@@ -46,6 +46,7 @@ public static class SecurityDependencyInjection
 			.Validate(options => !string.IsNullOrWhiteSpace(options.Issuer), "Jwt:Issuer is required.")
 			.Validate(options => !string.IsNullOrWhiteSpace(options.Audience), "Jwt:Audience is required.")
 			.Validate(options => options.ExpirationMinutes is >= 5 and <= 60, "Jwt:ExpirationMinutes must be between 5 and 60.")
+			.Validate(options => options.RefreshTokenExpirationDays is >= 1 and <= 90, "Jwt:RefreshTokenExpirationDays must be between 1 and 90.")
 			.ValidateOnStart();
 
 		services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
