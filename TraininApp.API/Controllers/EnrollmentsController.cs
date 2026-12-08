@@ -20,7 +20,7 @@ public sealed class EnrollmentsController(IDispatcher dispatcher) : ControllerBa
 	{
 		var command = new CreateEnrollmentCommand(request.MemberId, request.PlanId, request.StartDate);
 		var result = await dispatcher.Send(command, cancellationToken);
-		return result.IsSuccess ? Ok(new EnrollmentResponse(result.Value)) : BadRequest(result.Error);
+		return result.IsSuccess ? Ok(new EnrollmentResponse(result.Value)) : Problem(detail: result.Error?.Message, statusCode: StatusCodes.Status400BadRequest, title: result.Error?.Code);
 	}
 
 	[HttpPut("{id:guid}/switch-plan")]

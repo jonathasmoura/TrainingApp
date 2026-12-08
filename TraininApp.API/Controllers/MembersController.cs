@@ -30,7 +30,7 @@ public sealed class MembersController(IDispatcher dispatcher) : ControllerBase
 	public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken)
 	{
 		var result = await dispatcher.Query(new GetMemberByIdQuery(id), cancellationToken);
-		return result.IsSuccess ? Ok(ToResponse(result.Value!)) : NotFound(result.Error);
+		return result.IsSuccess ? Ok(ToResponse(result.Value!)) : Problem(detail: result.Error?.Message, statusCode: StatusCodes.Status404NotFound, title: result.Error?.Code);
 	}
 
 	[HttpPut("{id:guid}")]

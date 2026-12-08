@@ -128,9 +128,33 @@ public sealed class IdentityService(
 		return Result<AuthenticationResult>.Success(CreateAuthenticationResult(user, roles, nextRefreshToken.PlainText));
 	}
 
+	public async Task<Result<UserProfileData>> GetProfileAsync(Guid userId, CancellationToken cancellationToken = default)
+	{
+		cancellationToken.ThrowIfCancellationRequested();
+		var user = await userManager.FindByIdAsync(userId.ToString());
+		var member = await db.Members.SingleOrDefaultAsync(x => x.UserId == userId, cancellationToken);
+		if (user is null || member is null) return Result<UserProfileData>.Failure("not_found", "Perfil não encontrado.");
+
+		return Result<UserProfileData>.Success(new UserProfileData(
+			user.Id,
+			user.UserName ?? string.Empty,
+			user.Email ?? string.Empty,
+			user.FirstName,
+			user.LastName,
+			user.PhoneNumber ?? string.Empty,
+			user.AlternatePhone,
+			member.BirthDate,
+			member.TaxId,
+			member.GuardianName,
+			member.GuardianTaxId,
+			member.ParQSigned));
+	}
+
 	public async Task<Result> UpdateProfileAsync(Guid userId, ProfileUpdateData data, CancellationToken cancellationToken = default)
 	{
-		var validation = ValidateRequired(
+		if (data.FirstName is null && data.LastName is null && data.MobilePhone is null && data.AlternatePhone is null && data.BirthDate is null && data.GuardianName is null && data.GuardianTaxId is null)
+			return Result.Failure("validation_error", "Informe ao menos um campo para atualização.");
+		var validation = ValidateProvided(
 			(nameof(data.FirstName), data.FirstName),
 			(nameof(data.LastName), data.LastName),
 			(nameof(data.MobilePhone), data.MobilePhone));
@@ -142,16 +166,21 @@ public sealed class IdentityService(
 		if (user is null || member is null) return Result.Failure("not_found", "Perfil não encontrado.");
 
 		await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-		user.FirstName = data.FirstName.Trim();
-		user.LastName = data.LastName.Trim();
-		user.PhoneNumber = data.MobilePhone.Trim();
-		user.AlternatePhone = data.AlternatePhone?.Trim();
+		if (data.FirstName is not null) user.FirstName = data.FirstName.Trim();
+		if (data.LastName is not null) user.LastName = data.LastName.Trim();
+		if (data.MobilePhone is not null) user.PhoneNumber = data.MobilePhone.Trim();
+		if (data.AlternatePhone is not null) user.AlternatePhone = data.AlternatePhone.Trim();
 		cancellationToken.ThrowIfCancellationRequested();
 		var identityResult = await userManager.UpdateAsync(user);
 		cancellationToken.ThrowIfCancellationRequested();
 		if (!identityResult.Succeeded) return Failure(identityResult);
 
-		member.Update($"{data.FirstName.Trim()} {data.LastName.Trim()}", data.BirthDate, data.GuardianName?.Trim(), data.GuardianTaxId?.Trim(), member.ParQSigned);
+		member.Update(
+			$"{user.FirstName} {user.LastName}",
+			data.BirthDate ?? member.BirthDate,
+			data.GuardianName is not null ? data.GuardianName.Trim() : member.GuardianName,
+			data.GuardianTaxId is not null ? data.GuardianTaxId.Trim() : member.GuardianTaxId,
+			member.ParQSigned);
 		await db.SaveChangesAsync(cancellationToken);
 		await transaction.CommitAsync(cancellationToken);
 		return Result.Success();
@@ -167,7 +196,15 @@ public sealed class IdentityService(
 		if (user is null) return Result.Failure("not_found", "Usuário não encontrado.");
 		var result = await userManager.ChangePasswordAsync(user, currentPassword, newPassword);
 		cancellationToken.ThrowIfCancellationRequested();
-		return result.Succeeded ? Result.Success() : Failure(result);
+		if (!result.Succeeded) return Failure(result);
+
+		var now = DateTime.UtcNow;
+		var refreshTokens = await db.RefreshTokens
+			.Where(x => x.UserId == userId && x.RevokedAtUtc == null && x.ExpiresAtUtc > now)
+			.ToListAsync(cancellationToken);
+		foreach (var refreshToken in refreshTokens) refreshToken.RevokedAtUtc = now;
+		await db.SaveChangesAsync(cancellationToken);
+		return Result.Success();
 	}
 
 	public async Task RequestPasswordResetAsync(string email, CancellationToken cancellationToken = default)
@@ -201,8 +238,25 @@ public sealed class IdentityService(
 		return missing.Length == 0 ? null : Result.Failure("validation_error", $"Campos obrigatórios ausentes ou vazios: {string.Join(", ", missing)}.");
 	}
 
-	public async Task<Result> LogoutAsync(Guid userId, string? tokenId, DateTime? tokenExpiresAtUtc, CancellationToken cancellationToken = default)
+	private static Result? ValidateProvided(params (string Name, string? Value)[] values)
 	{
+		var invalid = values.Where(value => value.Value is not null && string.IsNullOrWhiteSpace(value.Value)).Select(value => value.Name).ToArray();
+		return invalid.Length == 0 ? null : Result.Failure("validation_error", $"Campos informados não podem estar vazios: {string.Join(", ", invalid)}.");
+	}
+
+	public async Task<Result> LogoutAsync(Guid userId, string? refreshToken, string? tokenId, DateTime? tokenExpiresAtUtc, CancellationToken cancellationToken = default)
+	{
+		if (!string.IsNullOrWhiteSpace(refreshToken))
+		{
+			var tokenHash = HashRefreshToken(refreshToken);
+			var storedToken = await db.RefreshTokens.SingleOrDefaultAsync(x => x.UserId == userId && x.TokenHash == tokenHash, cancellationToken);
+			if (storedToken is not null && storedToken.RevokedAtUtc is null)
+			{
+				storedToken.RevokedAtUtc = DateTime.UtcNow;
+				await db.SaveChangesAsync(cancellationToken);
+			}
+		}
+
 		if (!string.IsNullOrWhiteSpace(tokenId) && tokenExpiresAtUtc is not null)
 		{
 			var duration = tokenExpiresAtUtc.Value - DateTime.UtcNow;

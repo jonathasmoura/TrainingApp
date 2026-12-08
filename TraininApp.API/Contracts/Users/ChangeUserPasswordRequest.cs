@@ -1,8 +1,8 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace TraininApp.API.Contracts;
+namespace TraininApp.API.Contracts.Users;
 
-public sealed record ChangePasswordRequest
+public sealed record ChangeUserPasswordRequest
 {
 	[Required]
 	public string CurrentPassword { get; init; } = string.Empty;

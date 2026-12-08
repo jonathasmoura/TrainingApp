@@ -25,7 +25,7 @@ public sealed class TimelineController(ITimelineService timelineService) : Contr
 		CancellationToken cancellationToken = default)
 	{
 		if (page < 1 || pageSize is < 1 or > 100)
-			return BadRequest("page deve ser maior que zero e pageSize deve estar entre 1 e 100.");
+			return Problem(detail: "page deve ser maior que zero e pageSize deve estar entre 1 e 100.", statusCode: StatusCodes.Status400BadRequest, title: "Parâmetros de paginação inválidos.");
 
 		var items = await timelineService.GetMemberTimelineAsync(memberId, from, to, type, page, pageSize, cancellationToken);
 		return Ok(ToResponse(items));
@@ -43,7 +43,7 @@ public sealed class TimelineController(ITimelineService timelineService) : Contr
 		CancellationToken cancellationToken = default)
 	{
 		if (page < 1 || pageSize is < 1 or > 100)
-			return BadRequest("page deve ser maior que zero e pageSize deve estar entre 1 e 100.");
+			return Problem(detail: "page deve ser maior que zero e pageSize deve estar entre 1 e 100.", statusCode: StatusCodes.Status400BadRequest, title: "Parâmetros de paginação inválidos.");
 
 		var items = await timelineService.GetProfessionalTimelineAsync(professionalId, from, to, type, page, pageSize, cancellationToken);
 		return Ok(ToResponse(items));

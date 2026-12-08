@@ -1,6 +1,8 @@
 using Microsoft.OpenApi;
+using Microsoft.AspNetCore.Mvc;
 using System.Reflection;
 using TraininApp.API.Realtime;
+using TraininApp.API.Options;
 using TraininApp.API.Swagger;
 using TraininApp.Application.Interfaces;
 using TraininApp.Infrastructure;
@@ -10,15 +12,55 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 builder.Services.AddControllers();
+var corsOptions = builder.Configuration.GetSection(CorsOptions.SectionName).Get<CorsOptions>() ?? new CorsOptions();
+if (corsOptions.AllowedOrigins.Length == 0) throw new InvalidOperationException("Cors:AllowedOrigins deve conter ao menos uma origem explícita.");
+builder.Services.AddOptions<CorsOptions>()
+    .BindConfiguration(CorsOptions.SectionName)
+    .Validate(options => options.AllowedOrigins.Length > 0, "Cors:AllowedOrigins deve conter ao menos uma origem explícita.")
+    .ValidateOnStart();
+builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy
+    .WithOrigins(corsOptions.AllowedOrigins)
+    .AllowAnyHeader()
+    .AllowAnyMethod()
+    .AllowCredentials()));
+builder.Services.AddOptions<RefreshTokenCookieOptions>()
+	.BindConfiguration(RefreshTokenCookieOptions.SectionName)
+	.Validate(o => !(o.SameSite == SameSiteMode.None && !o.Secure), "SameSite=None exige Secure=true.")
+	.ValidateOnStart();
+builder.Services.AddProblemDetails(options =>
+{
+    options.CustomizeProblemDetails = context =>
+    {
+        context.ProblemDetails.Instance = context.HttpContext.Request.Path;
+    };
+});
+builder.Services.Configure<ApiBehaviorOptions>(options =>
+{
+    options.InvalidModelStateResponseFactory = context =>
+    {
+        var problem = new ValidationProblemDetails(context.ModelState)
+        {
+            Status = StatusCodes.Status400BadRequest,
+            Title = "A requisição contém dados inválidos.",
+            Instance = context.HttpContext.Request.Path
+        };
+        return new BadRequestObjectResult(problem)
+        {
+            ContentTypes = { "application/problem+json" }
+        };
+    };
+});
 builder.Services.AddOpenApi();
 builder.Services.AddSwaggerGen(options =>
 {
     options.IncludeXmlComments(Path.Combine(AppContext.BaseDirectory, $"{Assembly.GetExecutingAssembly().GetName().Name}.xml"));
     options.DocumentFilter<TagDescriptionsDocumentFilter>();
+    options.OperationFilter<AuthorizeOperationFilter>();
 
     var definitions = new[]
     {
         (Name: "auth", Title: "Autenticação"),
+        (Name: "users", Title: "Usuários"),
         (Name: "members", Title: "Membros"),
         (Name: "professionals", Title: "Profissionais"),
         (Name: "plans", Title: "Planos"),
@@ -34,6 +76,7 @@ builder.Services.AddSwaggerGen(options =>
         var description = definition.Name switch
         {
             "auth" => "Funcionalidades de cadastro, login, renovação de token e encerramento de sessão dos usuários.",
+            "users" => "Funcionalidades de consulta e atualização do perfil e da senha do usuário autenticado.",
             "members" => "Funcionalidades de consulta, atualização e exclusão dos membros cadastrados na academia.",
             "professionals" => "Funcionalidades de consulta, atualização e exclusão dos profissionais da academia.",
             "plans" => "Funcionalidades de criação, consulta, atualização e exclusão dos planos de treinamento.",
@@ -73,10 +116,6 @@ builder.Services.AddSwaggerGen(options =>
         Description = "Enter a valid JWT token using the Bearer scheme."
     });
 
-    options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
-    {
-        [new OpenApiSecuritySchemeReference("Bearer", document)] = []
-    });
 });
 builder.Services.AddSignalR();
 builder.Services.AddInfrastructure(builder.Configuration);
@@ -84,6 +123,9 @@ builder.Services.AddScoped<IPaymentNotifier, SignalRPaymentNotifier>();
 builder.Services.AddHostedService<PaymentOutboxProcessor>();
 
 var app = builder.Build();
+
+app.UseExceptionHandler();
+app.UseStatusCodePages();
 
 await using (var scope = app.Services.CreateAsyncScope())
 {
@@ -98,6 +140,7 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI(options =>
     {
         options.SwaggerEndpoint("/swagger/auth/swagger.json", "Autenticação");
+         options.SwaggerEndpoint("/swagger/users/swagger.json", "Usuários");
         options.SwaggerEndpoint("/swagger/members/swagger.json", "Membros");
         options.SwaggerEndpoint("/swagger/professionals/swagger.json", "Profissionais");
         options.SwaggerEndpoint("/swagger/plans/swagger.json", "Planos");
@@ -110,6 +153,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseCors("Frontend");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
