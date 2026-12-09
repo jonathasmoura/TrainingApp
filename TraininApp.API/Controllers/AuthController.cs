@@ -128,7 +128,7 @@ public sealed class AuthController(IIdentityService identityService, IOptions<Re
 		return result.IsSuccess ? NoContent() : Problem(detail: result.Error?.Message, statusCode: StatusCodes.Status400BadRequest, title: result.Error?.Code);
 	}
 
-	private bool TryGetUserId(out Guid userId) => Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out userId);
+	private bool TryGetUserId(out Guid userId) => Guid.TryParse(User.FindFirstValue(JwtRegisteredClaimNames.Sub) ?? User.FindFirstValue(ClaimTypes.NameIdentifier), out userId);
 
 	private void SetRefreshTokenCookie(string refreshToken)
 	{

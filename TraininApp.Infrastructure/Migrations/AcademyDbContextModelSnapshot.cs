@@ -703,15 +703,17 @@ namespace TraininApp.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAtUtc")
-                        .IsRequired()
                         .HasColumnType("datetime2");
 
                     b.Property<DateTime>("ExpiresAtUtc")
-                        .IsRequired()
                         .HasColumnType("datetime2");
 
                     b.Property<DateTime?>("RevokedAtUtc")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("RevokedReason")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -808,20 +810,20 @@ namespace TraininApp.Infrastructure.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("TraininApp.Infrastructure.Persistence.RefreshToken", b =>
-                {
-                    b.HasOne("TraininApp.Infrastructure.Persistence.ApplicationUser", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("TraininApp.Domain.Entities.WorkoutItem", b =>
                 {
                     b.HasOne("TraininApp.Domain.Entities.WorkoutPlan", null)
                         .WithMany("Items")
                         .HasForeignKey("WorkoutPlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TraininApp.Infrastructure.Persistence.RefreshToken", b =>
+                {
+                    b.HasOne("TraininApp.Infrastructure.Persistence.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

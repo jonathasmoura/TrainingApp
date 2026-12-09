@@ -102,7 +102,17 @@ public sealed class IdentityService(
 		cancellationToken.ThrowIfCancellationRequested();
 		var tokenHash = HashRefreshToken(refreshToken);
 		var storedToken = await db.RefreshTokens.SingleOrDefaultAsync(x => x.TokenHash == tokenHash, cancellationToken);
-		if (storedToken is null || storedToken.RevokedAtUtc is not null || storedToken.ExpiresAtUtc <= DateTime.UtcNow)
+		if (storedToken is null)
+			return Result<AuthenticationResult>.Failure("invalid_credentials", "Refresh token inválido ou expirado.");
+
+		var now = DateTime.UtcNow;
+		if (storedToken.RevokedAtUtc is not null)
+		{
+			await RevokeAllUserRefreshTokensAsync(storedToken.UserId, now, RefreshTokenRevocationReasons.ReuseDetected, cancellationToken);
+			return Result<AuthenticationResult>.Failure("invalid_credentials", "Refresh token inválido ou expirado.");
+		}
+
+		if (storedToken.ExpiresAtUtc <= now)
 			return Result<AuthenticationResult>.Failure("invalid_credentials", "Refresh token inválido ou expirado.");
 
 		var user = await userManager.FindByIdAsync(storedToken.UserId.ToString());
@@ -113,6 +123,7 @@ public sealed class IdentityService(
 		var roles = await userManager.GetRolesAsync(user);
 		cancellationToken.ThrowIfCancellationRequested();
 		storedToken.RevokedAtUtc = DateTime.UtcNow;
+		storedToken.RevokedReason = RefreshTokenRevocationReasons.Rotated;
 		var nextRefreshToken = CreateRefreshToken(user.Id);
 		db.RefreshTokens.Add(nextRefreshToken.Entity);
 
@@ -202,7 +213,11 @@ public sealed class IdentityService(
 		var refreshTokens = await db.RefreshTokens
 			.Where(x => x.UserId == userId && x.RevokedAtUtc == null && x.ExpiresAtUtc > now)
 			.ToListAsync(cancellationToken);
-		foreach (var refreshToken in refreshTokens) refreshToken.RevokedAtUtc = now;
+		foreach (var refreshToken in refreshTokens)
+		{
+			refreshToken.RevokedAtUtc = now;
+			refreshToken.RevokedReason = RefreshTokenRevocationReasons.PasswordChanged;
+		}
 		await db.SaveChangesAsync(cancellationToken);
 		return Result.Success();
 	}
@@ -229,8 +244,22 @@ public sealed class IdentityService(
 		if (user is null) return Result.Failure("invalid_token", "Token de recuperação inválido ou expirado.");
 		var result = await userManager.ResetPasswordAsync(user, token, newPassword);
 		cancellationToken.ThrowIfCancellationRequested();
-		return result.Succeeded ? Result.Success() : Failure(result, "invalid_token");
+		if (!result.Succeeded) return Failure(result, "invalid_token");
+
+		var securityStampResult = await userManager.UpdateSecurityStampAsync(user);
+		cancellationToken.ThrowIfCancellationRequested();
+		if (!securityStampResult.Succeeded) return Failure(securityStampResult);
+
+		await RevokeAllUserRefreshTokensAsync(user.Id, DateTime.UtcNow, RefreshTokenRevocationReasons.PasswordChanged, cancellationToken);
+		return Result.Success();
 	}
+
+	private Task<int> RevokeAllUserRefreshTokensAsync(Guid userId, DateTime now, string reason, CancellationToken cancellationToken) =>
+		db.RefreshTokens
+			.Where(token => token.UserId == userId && token.RevokedAtUtc == null && token.ExpiresAtUtc > now)
+			.ExecuteUpdateAsync(setters => setters
+				.SetProperty(token => token.RevokedAtUtc, now)
+				.SetProperty(token => token.RevokedReason, reason), cancellationToken);
 
 	private static Result? ValidateRequired(params (string Name, string? Value)[] values)
 	{
@@ -253,6 +282,7 @@ public sealed class IdentityService(
 			if (storedToken is not null && storedToken.RevokedAtUtc is null)
 			{
 				storedToken.RevokedAtUtc = DateTime.UtcNow;
+				storedToken.RevokedReason = RefreshTokenRevocationReasons.Logout;
 				await db.SaveChangesAsync(cancellationToken);
 			}
 		}

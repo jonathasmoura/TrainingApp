@@ -55,6 +55,7 @@ public sealed class AcademyDbContext(DbContextOptions<AcademyDbContext> options)
 		b.Entity<RefreshToken>().Property(x => x.TokenHash).HasMaxLength(64).IsRequired();
 		b.Entity<RefreshToken>().Property(x => x.CreatedAtUtc).IsRequired();
 		b.Entity<RefreshToken>().Property(x => x.ExpiresAtUtc).IsRequired();
+		b.Entity<RefreshToken>().Property(x => x.RevokedReason).HasMaxLength(50).IsRequired(false);
 		b.Entity<RefreshToken>().Property(x => x.RowVersion).IsRowVersion();
 		b.Entity<RefreshToken>().HasIndex(x => x.TokenHash).IsUnique();
 		b.Entity<RefreshToken>().HasIndex(x => new { x.UserId, x.ExpiresAtUtc });

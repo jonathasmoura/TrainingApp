@@ -68,6 +68,8 @@ public static class SecurityDependencyInjection
 			ValidateAudience = true,
 			ValidAudience = jwtOptions.Audience,
 			ValidateLifetime = true,
+			NameClaimType = JwtRegisteredClaimNames.Sub,
+			RoleClaimType = "role",
 			ClockSkew = TimeSpan.Zero
 		};
 		options.Events = new JwtBearerEvents
@@ -81,7 +83,11 @@ public static class SecurityDependencyInjection
 			OnTokenValidated = async context =>
 			{
 				var tokenId = context.Principal?.FindFirst(JwtRegisteredClaimNames.Jti)?.Value;
-				if (tokenId is null) return;
+				if (string.IsNullOrWhiteSpace(tokenId))
+				{
+					context.Fail("Missing token identifier (jti).");
+					return;
+				}
 				var blacklist = context.HttpContext.RequestServices.GetRequiredService<ITokenBlacklistService>();
 				if (await blacklist.IsRevokedAsync(tokenId, context.HttpContext.RequestAborted)) context.Fail("Token revoked.");
 			}
