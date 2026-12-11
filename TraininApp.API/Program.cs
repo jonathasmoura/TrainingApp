@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
 using System.Reflection;
+using TraininApp.API.Extensions;
 using TraininApp.API.Realtime;
 using TraininApp.API.Options;
 using TraininApp.API.Swagger;
@@ -17,144 +18,172 @@ builder.Services.AddControllers();
 var corsOptions = builder.Configuration.GetSection(CorsOptions.SectionName).Get<CorsOptions>() ?? new CorsOptions();
 if (corsOptions.AllowedOrigins.Length == 0) throw new InvalidOperationException("Cors:AllowedOrigins deve conter ao menos uma origem explícita.");
 builder.Services.AddOptions<CorsOptions>()
-    .BindConfiguration(CorsOptions.SectionName)
-    .Validate(options => options.AllowedOrigins.Length > 0, "Cors:AllowedOrigins deve conter ao menos uma origem explícita.")
-    .ValidateOnStart();
+	.BindConfiguration(CorsOptions.SectionName)
+	.Validate(options => options.AllowedOrigins.Length > 0, "Cors:AllowedOrigins deve conter ao menos uma origem explícita.")
+	.ValidateOnStart();
 builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy
-    .WithOrigins(corsOptions.AllowedOrigins)
-    .AllowAnyHeader()
-    .AllowAnyMethod()
-    .AllowCredentials()));
+	.WithOrigins(corsOptions.AllowedOrigins)
+	.AllowAnyHeader()
+	.AllowAnyMethod()
+	.AllowCredentials()));
 builder.Services.AddOptions<RefreshTokenCookieOptions>()
 	.BindConfiguration(RefreshTokenCookieOptions.SectionName)
 	.Validate(o => !(o.SameSite == SameSiteMode.None && !o.Secure), "SameSite=None exige Secure=true.")
 	.ValidateOnStart();
 builder.Services.AddOptions<RateLimitOptions>()
-    .BindConfiguration(RateLimitOptions.SectionName)
-    .Validate(o => o.LoginPermitLimit > 0 && o.RefreshPermitLimit > 0 && o.RegisterPermitLimit > 0 && o.ForgotPasswordPermitLimit > 0, "Rate limiting permit limits must be positive.")
-    .Validate(o => o.WindowSeconds > 0, "Rate limiting window must be positive.")
-    .ValidateOnStart();
+	.BindConfiguration(RateLimitOptions.SectionName)
+	.Validate(o => o.LoginPermitLimit > 0 && o.RefreshPermitLimit > 0 && o.RegisterPermitLimit > 0 && o.ForgotPasswordPermitLimit > 0, "Rate limiting permit limits must be positive.")
+	.Validate(o => o.WindowSeconds > 0, "Rate limiting window must be positive.")
+	.ValidateOnStart();
+builder.Services.AddOptions<AuthenticatedRateLimitOptions>()
+	.BindConfiguration(AuthenticatedRateLimitOptions.SectionName)
+	.Validate(o => o.PermitLimit > 0, "Authenticated rate limiting permit limit must be positive.")
+	.Validate(o => o.WindowSeconds > 0, "Authenticated rate limiting window must be positive.")
+	.ValidateOnStart();
 builder.Services.AddProblemDetails(options =>
 {
-    options.CustomizeProblemDetails = context =>
-    {
-        context.ProblemDetails.Instance = context.HttpContext.Request.Path;
-    };
+	options.CustomizeProblemDetails = context =>
+	{
+		context.ProblemDetails.Instance = context.HttpContext.Request.Path;
+	};
 });
 var rateLimitOptions = builder.Configuration.GetSection(RateLimitOptions.SectionName).Get<RateLimitOptions>() ?? new RateLimitOptions();
+var authenticatedRateLimitOptions = builder.Configuration.GetSection(AuthenticatedRateLimitOptions.SectionName).Get<AuthenticatedRateLimitOptions>() ?? new AuthenticatedRateLimitOptions();
 builder.Services.AddRateLimiter(options =>
 {
-    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.OnRejected = async (context, cancellationToken) =>
-    {
-        var problemDetailsService = context.HttpContext.RequestServices.GetRequiredService<IProblemDetailsService>();
-        await problemDetailsService.WriteAsync(new ProblemDetailsContext
-        {
-            HttpContext = context.HttpContext,
-            ProblemDetails = new ProblemDetails
-            {
-                Status = StatusCodes.Status429TooManyRequests,
-                Title = "Limite de requisições excedido.",
-                Detail = "Tente novamente mais tarde.",
-                Instance = context.HttpContext.Request.Path
-            }
-        });
-    };
+	options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+	options.OnRejected = async (context, cancellationToken) =>
+	{
+		if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+		{
+			context.HttpContext.Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+		}
 
-    options.AddPolicy(RateLimitOptions.LoginPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
-        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = rateLimitOptions.LoginPermitLimit, Window = TimeSpan.FromSeconds(rateLimitOptions.WindowSeconds), QueueLimit = 0 }));
-    options.AddPolicy(RateLimitOptions.RefreshPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
-        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = rateLimitOptions.RefreshPermitLimit, Window = TimeSpan.FromSeconds(rateLimitOptions.WindowSeconds), QueueLimit = 0 }));
-    options.AddPolicy(RateLimitOptions.RegisterPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
-        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = rateLimitOptions.RegisterPermitLimit, Window = TimeSpan.FromSeconds(rateLimitOptions.WindowSeconds), QueueLimit = 0 }));
-    options.AddPolicy(RateLimitOptions.ForgotPasswordPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
-        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = rateLimitOptions.ForgotPasswordPermitLimit, Window = TimeSpan.FromSeconds(rateLimitOptions.WindowSeconds), QueueLimit = 0 }));
+		var problemDetailsService = context.HttpContext.RequestServices.GetRequiredService<IProblemDetailsService>();
+		await problemDetailsService.WriteAsync(new ProblemDetailsContext
+		{
+			HttpContext = context.HttpContext,
+			ProblemDetails = new ProblemDetails
+			{
+				Status = StatusCodes.Status429TooManyRequests,
+				Title = "Limite de requisições excedido.",
+				Detail = "Tente novamente mais tarde.",
+				Instance = context.HttpContext.Request.Path
+			}
+		});
+	};
+
+	options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+	{
+		if (context.User.TryGetUserId(out var userId))
+		{
+			return RateLimitPartition.GetFixedWindowLimiter(
+				$"user:{userId}",
+				_ => new FixedWindowRateLimiterOptions
+				{
+					PermitLimit = authenticatedRateLimitOptions.PermitLimit,
+					Window = TimeSpan.FromSeconds(authenticatedRateLimitOptions.WindowSeconds),
+					QueueLimit = 0
+				});
+		}
+
+		return RateLimitPartition.GetNoLimiter("anonymous");
+	});
+
+	options.AddPolicy(RateLimitOptions.LoginPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
+		context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+		_ => new FixedWindowRateLimiterOptions { PermitLimit = rateLimitOptions.LoginPermitLimit, Window = TimeSpan.FromSeconds(rateLimitOptions.WindowSeconds), QueueLimit = 0 }));
+	options.AddPolicy(RateLimitOptions.RefreshPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
+		context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+		_ => new FixedWindowRateLimiterOptions { PermitLimit = rateLimitOptions.RefreshPermitLimit, Window = TimeSpan.FromSeconds(rateLimitOptions.WindowSeconds), QueueLimit = 0 }));
+	options.AddPolicy(RateLimitOptions.RegisterPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
+		context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+		_ => new FixedWindowRateLimiterOptions { PermitLimit = rateLimitOptions.RegisterPermitLimit, Window = TimeSpan.FromSeconds(rateLimitOptions.WindowSeconds), QueueLimit = 0 }));
+	options.AddPolicy(RateLimitOptions.ForgotPasswordPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
+		context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+		_ => new FixedWindowRateLimiterOptions { PermitLimit = rateLimitOptions.ForgotPasswordPermitLimit, Window = TimeSpan.FromSeconds(rateLimitOptions.WindowSeconds), QueueLimit = 0 }));
 });
 builder.Services.Configure<ApiBehaviorOptions>(options =>
 {
-    options.InvalidModelStateResponseFactory = context =>
-    {
-        var problem = new ValidationProblemDetails(context.ModelState)
-        {
-            Status = StatusCodes.Status400BadRequest,
-            Title = "A requisição contém dados inválidos.",
-            Instance = context.HttpContext.Request.Path
-        };
-        return new BadRequestObjectResult(problem)
-        {
-            ContentTypes = { "application/problem+json" }
-        };
-    };
+	options.InvalidModelStateResponseFactory = context =>
+	{
+		var problem = new ValidationProblemDetails(context.ModelState)
+		{
+			Status = StatusCodes.Status400BadRequest,
+			Title = "A requisição contém dados inválidos.",
+			Instance = context.HttpContext.Request.Path
+		};
+		return new BadRequestObjectResult(problem)
+		{
+			ContentTypes = { "application/problem+json" }
+		};
+	};
 });
 builder.Services.AddOpenApi();
 builder.Services.AddSwaggerGen(options =>
 {
-    options.IncludeXmlComments(Path.Combine(AppContext.BaseDirectory, $"{Assembly.GetExecutingAssembly().GetName().Name}.xml"));
-    options.DocumentFilter<TagDescriptionsDocumentFilter>();
-    options.OperationFilter<AuthorizeOperationFilter>();
+	options.IncludeXmlComments(Path.Combine(AppContext.BaseDirectory, $"{Assembly.GetExecutingAssembly().GetName().Name}.xml"));
+	options.DocumentFilter<TagDescriptionsDocumentFilter>();
+	options.OperationFilter<AuthorizeOperationFilter>();
 
-    var definitions = new[]
-    {
-        (Name: "auth", Title: "Autenticação"),
-        (Name: "users", Title: "Usuários"),
-        (Name: "members", Title: "Membros"),
-        (Name: "professionals", Title: "Profissionais"),
-        (Name: "plans", Title: "Planos"),
-        (Name: "enrollments", Title: "Matrículas"),
-        (Name: "exercises", Title: "Exercícios"),
-        (Name: "installments", Title: "Parcelas"),
-        (Name: "workout-plans", Title: "Fichas de treino"),
-        (Name: "timeline", Title: "Timeline")
-    };
+	var definitions = new[]
+	{
+		(Name: "auth", Title: "Autenticação"),
+		(Name: "users", Title: "Usuários"),
+		(Name: "members", Title: "Membros"),
+		(Name: "professionals", Title: "Profissionais"),
+		(Name: "plans", Title: "Planos"),
+		(Name: "enrollments", Title: "Matrículas"),
+		(Name: "exercises", Title: "Exercícios"),
+		(Name: "installments", Title: "Parcelas"),
+		(Name: "workout-plans", Title: "Fichas de treino"),
+		(Name: "timeline", Title: "Timeline")
+	};
 
-    foreach (var definition in definitions)
-    {
-        var description = definition.Name switch
-        {
-            "auth" => "Funcionalidades de cadastro, login, renovação de token e encerramento de sessão dos usuários.",
-            "users" => "Funcionalidades de consulta e atualização do perfil e da senha do usuário autenticado.",
-            "members" => "Funcionalidades de consulta, atualização e exclusão dos membros cadastrados na academia.",
-            "professionals" => "Funcionalidades de consulta, atualização e exclusão dos profissionais da academia.",
-            "plans" => "Funcionalidades de criação, consulta, atualização e exclusão dos planos de treinamento.",
-            "enrollments" => "Descrição geral: estes endpoints são responsáveis por criar matrículas, alterar o plano contratado e cancelar matrículas de membros da academia.",
-            "exercises" => "Funcionalidades de cadastro, consulta, atualização e exclusão dos exercícios de treinamento.",
-            "installments" => "Funcionalidades de consulta de parcelas pendentes e registro de pagamentos.",
-            "workout-plans" => "Funcionalidades de criação, consulta e atualização das fichas de treino dos membros.",
-            "timeline" => "Histórico de atividades relacionadas a membros e profissionais, incluindo matrículas, fichas de treino e pagamentos.",
-            _ => "Funcionalidades da aplicação de gerenciamento da academia."
-        };
+	foreach (var definition in definitions)
+	{
+		var description = definition.Name switch
+		{
+			"auth" => "Funcionalidades de cadastro, login, renovação de token e encerramento de sessão dos usuários.",
+			"users" => "Funcionalidades de consulta e atualização do perfil e da senha do usuário autenticado.",
+			"members" => "Funcionalidades de consulta, atualização e exclusão dos membros cadastrados na academia.",
+			"professionals" => "Funcionalidades de consulta, atualização e exclusão dos profissionais da academia.",
+			"plans" => "Funcionalidades de criação, consulta, atualização e exclusão dos planos de treinamento.",
+			"enrollments" => "Descrição geral: estes endpoints são responsáveis por criar matrículas, alterar o plano contratado e cancelar matrículas de membros da academia.",
+			"exercises" => "Funcionalidades de cadastro, consulta, atualização e exclusão dos exercícios de treinamento.",
+			"installments" => "Funcionalidades de consulta de parcelas pendentes e registro de pagamentos.",
+			"workout-plans" => "Funcionalidades de criação, consulta e atualização das fichas de treino dos membros.",
+			"timeline" => "Histórico de atividades relacionadas a membros e profissionais, incluindo matrículas, fichas de treino e pagamentos.",
+			_ => "Funcionalidades da aplicação de gerenciamento da academia."
+		};
 
-        options.SwaggerDoc(definition.Name, new OpenApiInfo
-        {
-            Title = $"TraininApp API - {definition.Title}",
-            Version = "v1",
-            Description = description
-        });
-    }
+		options.SwaggerDoc(definition.Name, new OpenApiInfo
+		{
+			Title = $"TraininApp API - {definition.Title}",
+			Version = "v1",
+			Description = description
+		});
+	}
 
-    options.SwaggerDoc("v1", new OpenApiInfo
-    {
-        Title = "TraininApp API",
-        Version = "v1",
-        Description = "Documento de compatibilidade para versões anteriores do Swagger UI."
-    });
+	options.SwaggerDoc("v1", new OpenApiInfo
+	{
+		Title = "TraininApp API",
+		Version = "v1",
+		Description = "Documento de compatibilidade para versões anteriores do Swagger UI."
+	});
 
-    options.DocInclusionPredicate((documentName, apiDescription) =>
-        documentName == "v1" || apiDescription.GroupName == documentName);
+	options.DocInclusionPredicate((documentName, apiDescription) =>
+		documentName == "v1" || apiDescription.GroupName == documentName);
 
-    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
-    {
-        Name = "Authorization",
-        Type = SecuritySchemeType.Http,
-        Scheme = "bearer",
-        BearerFormat = "JWT",
-        In = ParameterLocation.Header,
-        Description = "Enter a valid JWT token using the Bearer scheme."
-    });
+	options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+	{
+		Name = "Authorization",
+		Type = SecuritySchemeType.Http,
+		Scheme = "bearer",
+		BearerFormat = "JWT",
+		In = ParameterLocation.Header,
+		Description = "Enter a valid JWT token using the Bearer scheme."
+	});
 
 });
 builder.Services.AddSignalR();
@@ -169,38 +198,37 @@ app.UseStatusCodePages();
 
 await using (var scope = app.Services.CreateAsyncScope())
 {
-    await scope.ServiceProvider.GetRequiredService<DatabaseSeeder>().SeedAsync(app.Lifetime.ApplicationStopping);
+	await scope.ServiceProvider.GetRequiredService<DatabaseSeeder>().SeedAsync(app.Lifetime.ApplicationStopping);
 }
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
 	app.MapOpenApi();
-    app.UseSwagger();
-    app.UseSwaggerUI(options =>
-    {
-        options.SwaggerEndpoint("/swagger/auth/swagger.json", "Autenticação");
-         options.SwaggerEndpoint("/swagger/users/swagger.json", "Usuários");
-        options.SwaggerEndpoint("/swagger/members/swagger.json", "Membros");
-        options.SwaggerEndpoint("/swagger/professionals/swagger.json", "Profissionais");
-        options.SwaggerEndpoint("/swagger/plans/swagger.json", "Planos");
-        options.SwaggerEndpoint("/swagger/enrollments/swagger.json", "Matrículas");
-        options.SwaggerEndpoint("/swagger/exercises/swagger.json", "Exercícios");
-        options.SwaggerEndpoint("/swagger/installments/swagger.json", "Parcelas");
-        options.SwaggerEndpoint("/swagger/workout-plans/swagger.json", "Fichas de treino");
-        options.SwaggerEndpoint("/swagger/timeline/swagger.json", "Timeline");
-    });
+	app.UseSwagger();
+	app.UseSwaggerUI(options =>
+	{
+		options.SwaggerEndpoint("/swagger/auth/swagger.json", "Autenticação");
+		 options.SwaggerEndpoint("/swagger/users/swagger.json", "Usuários");
+		options.SwaggerEndpoint("/swagger/members/swagger.json", "Membros");
+		options.SwaggerEndpoint("/swagger/professionals/swagger.json", "Profissionais");
+		options.SwaggerEndpoint("/swagger/plans/swagger.json", "Planos");
+		options.SwaggerEndpoint("/swagger/enrollments/swagger.json", "Matrículas");
+		options.SwaggerEndpoint("/swagger/exercises/swagger.json", "Exercícios");
+		options.SwaggerEndpoint("/swagger/installments/swagger.json", "Parcelas");
+		options.SwaggerEndpoint("/swagger/workout-plans/swagger.json", "Fichas de treino");
+		options.SwaggerEndpoint("/swagger/timeline/swagger.json", "Timeline");
+	});
 }
 
 app.UseHttpsRedirection();
 app.UseCors("Frontend");
-app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.MapControllers();
 app.MapHub<PaymentsHub>("/hubs/payments").RequireAuthorization();
 
 app.Run();
 
 public partial class Program { }
-

@@ -20,6 +20,8 @@ public sealed class CustomWebApplicationFactory : WebApplicationFactory<Program>
 		builder.UseSetting("Jwt:Key", "test-signing-key-with-at-least-32-characters");
 		builder.UseSetting("Jwt:Issuer", "TraininApp.API");
 		builder.UseSetting("Jwt:Audience", "TraininApp.Client");
+		builder.UseSetting("RateLimiting:Authenticated:PermitLimit", "2");
+		builder.UseSetting("RateLimiting:Authenticated:WindowSeconds", "60");
 		builder.ConfigureAppConfiguration((_, configuration) =>
 		{
 			configuration.AddInMemoryCollection(new Dictionary<string, string?>
@@ -28,7 +30,9 @@ public sealed class CustomWebApplicationFactory : WebApplicationFactory<Program>
 				["Jwt:Key"] = "test-signing-key-with-at-least-32-characters",
 				["Jwt:Issuer"] = "TraininApp.API",
 				["Jwt:Audience"] = "TraininApp.Client",
-				["Cors:AllowedOrigins:0"] = "http://localhost:5173"
+				["Cors:AllowedOrigins:0"] = "http://localhost:5173",
+				["RateLimiting:Authenticated:PermitLimit"] = "2",
+				["RateLimiting:Authenticated:WindowSeconds"] = "60"
 			});
 		});
 		builder.ConfigureServices(services =>

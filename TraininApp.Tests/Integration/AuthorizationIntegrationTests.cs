@@ -27,6 +27,57 @@ public sealed class AuthorizationIntegrationTests(CustomWebApplicationFactory fa
 	}
 
 	[Fact]
+	public async Task AuthenticatedAccount_ExceedingLimit_ReturnsProblemDetails429WithRetryAfter()
+	{
+		using var client = factory.CreateClient();
+		client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", CreateToken(AppRoles.Member, Guid.Parse("11111111-1111-1111-1111-111111111111")));
+
+		using var first = await client.GetAsync("/api/v1/users/me");
+		using var second = await client.GetAsync("/api/v1/users/me");
+		using var rejected = await client.GetAsync("/api/v1/users/me");
+
+		Assert.Equal(HttpStatusCode.NotFound, first.StatusCode);
+		Assert.Equal(HttpStatusCode.NotFound, second.StatusCode);
+		await AssertProblemDetailsAsync(rejected, HttpStatusCode.TooManyRequests);
+		Assert.NotNull(rejected.Headers.RetryAfter);
+	}
+
+	[Fact]
+	public async Task AuthenticatedAccounts_HaveIsolatedLimits()
+	{
+		using var client = factory.CreateClient();
+		client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", CreateToken(AppRoles.Member, Guid.Parse("22222222-2222-2222-2222-222222222222")));
+
+		await client.GetAsync("/api/v1/users/me");
+		await client.GetAsync("/api/v1/users/me");
+		using var blocked = await client.GetAsync("/api/v1/users/me");
+
+		client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", CreateToken(AppRoles.Member, Guid.Parse("33333333-3333-3333-3333-333333333333")));
+		using var otherAccount = await client.GetAsync("/api/v1/users/me");
+
+		Assert.Equal(HttpStatusCode.TooManyRequests, blocked.StatusCode);
+		Assert.Equal(HttpStatusCode.NotFound, otherAccount.StatusCode);
+	}
+
+	[Fact]
+	public async Task AnonymousLogin_StillUsesIpRateLimit()
+	{
+		using var client = factory.CreateClient();
+		using var content = new StringContent("{\"userName\":\"unknown-user\",\"password\":\"WrongPassword1!\"}", Encoding.UTF8, "application/json");
+
+		for (var attempt = 0; attempt < 5; attempt++)
+		{
+			using var response = await client.PostAsync("/api/v1/auth/login", content);
+			Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+			content = new StringContent("{\"userName\":\"unknown-user\",\"password\":\"WrongPassword1!\"}", Encoding.UTF8, "application/json");
+		}
+
+		using var rejected = await client.PostAsync("/api/v1/auth/login", content);
+		Assert.Equal(HttpStatusCode.TooManyRequests, rejected.StatusCode);
+		Assert.NotNull(rejected.Headers.RetryAfter);
+	}
+
+	[Fact]
 	public async Task MemberRequestToAdministrativeEndpoint_ReturnsProblemDetails403()
 	{
 		using var client = factory.CreateClient();
@@ -106,11 +157,11 @@ public sealed class AuthorizationIntegrationTests(CustomWebApplicationFactory fa
 		return member.Id;
 	}
 
-	private static string CreateToken(string role)
+	private static string CreateToken(string role, Guid? userId = null)
 	{
 		var claims = new[]
 		{
-			new Claim(JwtRegisteredClaimNames.Sub, Guid.NewGuid().ToString()),
+			new Claim(JwtRegisteredClaimNames.Sub, (userId ?? Guid.NewGuid()).ToString()),
 			new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
 			new Claim("role", role)
 		};
