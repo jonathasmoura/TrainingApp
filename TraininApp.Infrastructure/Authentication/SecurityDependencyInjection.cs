@@ -37,7 +37,6 @@ public static class SecurityDependencyInjection
 			options.CompatibilityMode = PasswordHasherCompatibilityMode.IdentityV3;
 			options.IterationCount = 310_000;
 		});
-		services.AddScoped<IPasswordHasher<ApplicationUser>, PasswordHasher<ApplicationUser>>();
 		services.Configure<DataProtectionTokenProviderOptions>(options => options.TokenLifespan = TimeSpan.FromHours(1));
 		services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
 		services.AddOptions<JwtOptions>()

@@ -1,5 +1,7 @@
 using Microsoft.OpenApi;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using System.Threading.RateLimiting;
 using System.Reflection;
 using TraininApp.API.Realtime;
 using TraininApp.API.Options;
@@ -27,12 +29,50 @@ builder.Services.AddOptions<RefreshTokenCookieOptions>()
 	.BindConfiguration(RefreshTokenCookieOptions.SectionName)
 	.Validate(o => !(o.SameSite == SameSiteMode.None && !o.Secure), "SameSite=None exige Secure=true.")
 	.ValidateOnStart();
+builder.Services.AddOptions<RateLimitOptions>()
+    .BindConfiguration(RateLimitOptions.SectionName)
+    .Validate(o => o.LoginPermitLimit > 0 && o.RefreshPermitLimit > 0 && o.RegisterPermitLimit > 0 && o.ForgotPasswordPermitLimit > 0, "Rate limiting permit limits must be positive.")
+    .Validate(o => o.WindowSeconds > 0, "Rate limiting window must be positive.")
+    .ValidateOnStart();
 builder.Services.AddProblemDetails(options =>
 {
     options.CustomizeProblemDetails = context =>
     {
         context.ProblemDetails.Instance = context.HttpContext.Request.Path;
     };
+});
+var rateLimitOptions = builder.Configuration.GetSection(RateLimitOptions.SectionName).Get<RateLimitOptions>() ?? new RateLimitOptions();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        var problemDetailsService = context.HttpContext.RequestServices.GetRequiredService<IProblemDetailsService>();
+        await problemDetailsService.WriteAsync(new ProblemDetailsContext
+        {
+            HttpContext = context.HttpContext,
+            ProblemDetails = new ProblemDetails
+            {
+                Status = StatusCodes.Status429TooManyRequests,
+                Title = "Limite de requisições excedido.",
+                Detail = "Tente novamente mais tarde.",
+                Instance = context.HttpContext.Request.Path
+            }
+        });
+    };
+
+    options.AddPolicy(RateLimitOptions.LoginPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = rateLimitOptions.LoginPermitLimit, Window = TimeSpan.FromSeconds(rateLimitOptions.WindowSeconds), QueueLimit = 0 }));
+    options.AddPolicy(RateLimitOptions.RefreshPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = rateLimitOptions.RefreshPermitLimit, Window = TimeSpan.FromSeconds(rateLimitOptions.WindowSeconds), QueueLimit = 0 }));
+    options.AddPolicy(RateLimitOptions.RegisterPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = rateLimitOptions.RegisterPermitLimit, Window = TimeSpan.FromSeconds(rateLimitOptions.WindowSeconds), QueueLimit = 0 }));
+    options.AddPolicy(RateLimitOptions.ForgotPasswordPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = rateLimitOptions.ForgotPasswordPermitLimit, Window = TimeSpan.FromSeconds(rateLimitOptions.WindowSeconds), QueueLimit = 0 }));
 });
 builder.Services.Configure<ApiBehaviorOptions>(options =>
 {
@@ -129,7 +169,7 @@ app.UseStatusCodePages();
 
 await using (var scope = app.Services.CreateAsyncScope())
 {
-    await scope.ServiceProvider.GetRequiredService<DatabaseSeeder>().SeedAsync();
+    await scope.ServiceProvider.GetRequiredService<DatabaseSeeder>().SeedAsync(app.Lifetime.ApplicationStopping);
 }
 
 // Configure the HTTP request pipeline.
@@ -154,10 +194,11 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 app.UseCors("Frontend");
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
-app.MapHub<PaymentsHub>("/hubs/payments");
+app.MapHub<PaymentsHub>("/hubs/payments").RequireAuthorization();
 
 app.Run();
 

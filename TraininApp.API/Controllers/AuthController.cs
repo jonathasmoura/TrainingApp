@@ -2,8 +2,10 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 using TraininApp.API.Contracts;
+using TraininApp.API.Extensions;
 using TraininApp.API.Options;
 using TraininApp.Application.DTOs;
 using TraininApp.Application.Interfaces;
@@ -28,6 +30,7 @@ public sealed class AuthController(IIdentityService identityService, IOptions<Re
 	/// <response code="201">Conta criada. Faça login para obter um token de acesso.</response>
 	/// <response code="400">Se os dados de registro forem inválidos.</response>
 	[HttpPost("register")]
+	[EnableRateLimiting(RateLimitOptions.RegisterPolicy)]
 	[ProducesResponseType(StatusCodes.Status201Created)]
 	[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
 	public async Task<IActionResult> Register(RegisterRequest request, CancellationToken cancellationToken)
@@ -44,6 +47,7 @@ public sealed class AuthController(IIdentityService identityService, IOptions<Re
 	/// <response code="200">Retorna o token de acesso e as informações do usuário.</response>
 	/// <response code="401">Se as credenciais forem inválidas.</response>
 	[HttpPost("login")]
+	[EnableRateLimiting(RateLimitOptions.LoginPolicy)]
 	[ProducesResponseType(typeof(AuthenticationResponse), StatusCodes.Status200OK)]
 	[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
 	public async Task<IActionResult> Login(LoginRequest request, CancellationToken cancellationToken)
@@ -61,6 +65,7 @@ public sealed class AuthController(IIdentityService identityService, IOptions<Re
 	/// <response code="200">Retorna um novo token de acesso e grava um novo refresh token em cookie HttpOnly.</response>
 	/// <response code="401">Se o refresh token for inválido, expirado ou já utilizado.</response>
 	[HttpPost("refresh")]
+	[EnableRateLimiting(RateLimitOptions.RefreshPolicy)]
 	[ProducesResponseType(typeof(AuthenticationResponse), StatusCodes.Status200OK)]
 	[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
 	public async Task<IActionResult> Refresh(CancellationToken cancellationToken)
@@ -82,6 +87,7 @@ public sealed class AuthController(IIdentityService identityService, IOptions<Re
 	/// <param name="cancellationToken">O token de cancelamento.</param>
 	/// <response code="202">Solicitação de redefinição de senha aceita.</response>
 	[HttpPost("forgot-password")]
+	[EnableRateLimiting(RateLimitOptions.ForgotPasswordPolicy)]
 	[ProducesResponseType(StatusCodes.Status202Accepted)]
 	public async Task<IActionResult> ForgotPassword(ForgotPasswordRequest request, CancellationToken cancellationToken)
 	{
@@ -110,8 +116,7 @@ public sealed class AuthController(IIdentityService identityService, IOptions<Re
 	/// </summary>
 	/// <param name="cancellationToken">O token de cancelamento.</param>
 	/// <response code="204">Indica que o usuário foi desconectado com sucesso.</response>
-	/// <response code="401">Se a identidade do usuário autenticado for inválida.</response>
-	[Authorize]
+	[AllowAnonymous]
 	[HttpPost("logout")]
 	[ProducesResponseType(StatusCodes.Status204NoContent)]
 	[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
@@ -119,7 +124,7 @@ public sealed class AuthController(IIdentityService identityService, IOptions<Re
 	{
 		var refreshToken = Request.Cookies[RefreshTokenCookieName];
 		DeleteRefreshTokenCookie();
-		if (!TryGetUserId(out var userId)) return Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Não autorizado.");
+		var userId = User.TryGetUserId(out var authenticatedUserId) ? authenticatedUserId : (Guid?)null;
 
 		var expiresAt = User.FindFirstValue(JwtRegisteredClaimNames.Exp) is { } exp && long.TryParse(exp, out var seconds)
 			? DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime
@@ -127,8 +132,6 @@ public sealed class AuthController(IIdentityService identityService, IOptions<Re
 		var result = await identityService.LogoutAsync(userId, refreshToken, User.FindFirstValue(JwtRegisteredClaimNames.Jti), expiresAt, cancellationToken);
 		return result.IsSuccess ? NoContent() : Problem(detail: result.Error?.Message, statusCode: StatusCodes.Status400BadRequest, title: result.Error?.Code);
 	}
-
-	private bool TryGetUserId(out Guid userId) => Guid.TryParse(User.FindFirstValue(JwtRegisteredClaimNames.Sub) ?? User.FindFirstValue(ClaimTypes.NameIdentifier), out userId);
 
 	private void SetRefreshTokenCookie(string refreshToken)
 	{

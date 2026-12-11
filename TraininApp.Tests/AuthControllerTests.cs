@@ -108,9 +108,11 @@ public sealed class AuthControllerTests
 	}
 
 	[Fact]
-	public async Task Logout_WithMalformedIdentity_ReturnsUnauthorizedAndDeletesCookie()
+	public async Task Logout_WithMalformedIdentity_IsIdempotentAndDeletesCookie()
 	{
 		var identity = new Mock<IIdentityService>();
+		identity.Setup(x => x.LogoutAsync(null, null, null, It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+			.ReturnsAsync(Result.Success());
 		var controller = CreateController(identity.Object, includeIdentityClaim: false);
 		controller.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity([
 			new Claim(ClaimTypes.NameIdentifier, "not-a-guid")
@@ -118,10 +120,8 @@ public sealed class AuthControllerTests
 
 		var result = await controller.Logout(CancellationToken.None);
 
-		var response = Assert.IsType<ObjectResult>(result);
-		Assert.Equal(StatusCodes.Status401Unauthorized, response.StatusCode);
-		Assert.IsType<ProblemDetails>(response.Value);
-		identity.Verify(x => x.LogoutAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()), Times.Never);
+		Assert.IsType<NoContentResult>(result);
+		identity.Verify(x => x.LogoutAsync(null, null, null, It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()), Times.Once);
 		Assert.Contains("refresh_token=;", controller.Response.Headers.SetCookie.ToString());
 	}
 

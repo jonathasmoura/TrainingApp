@@ -197,7 +197,7 @@ public sealed class IdentityService(
 		return Result.Success();
 	}
 
-	public async Task<Result> ChangePasswordAsync(Guid userId, string currentPassword, string newPassword, CancellationToken cancellationToken = default)
+	public async Task<Result> ChangePasswordAsync(Guid userId, string currentPassword, string newPassword, CancellationToken cancellationToken = default, string? tokenId = null, DateTime? tokenExpiresAtUtc = null)
 	{
 		var validation = ValidateRequired((nameof(currentPassword), currentPassword), (nameof(newPassword), newPassword));
 		if (validation is not null) return validation;
@@ -210,15 +210,16 @@ public sealed class IdentityService(
 		if (!result.Succeeded) return Failure(result);
 
 		var now = DateTime.UtcNow;
-		var refreshTokens = await db.RefreshTokens
-			.Where(x => x.UserId == userId && x.RevokedAtUtc == null && x.ExpiresAtUtc > now)
-			.ToListAsync(cancellationToken);
-		foreach (var refreshToken in refreshTokens)
+		var securityStampResult = await userManager.UpdateSecurityStampAsync(user);
+		cancellationToken.ThrowIfCancellationRequested();
+		if (!securityStampResult.Succeeded) return Failure(securityStampResult);
+
+		await RevokeAllUserRefreshTokensAsync(userId, now, RefreshTokenRevocationReasons.PasswordChanged, cancellationToken);
+		if (!string.IsNullOrWhiteSpace(tokenId) && tokenExpiresAtUtc is not null)
 		{
-			refreshToken.RevokedAtUtc = now;
-			refreshToken.RevokedReason = RefreshTokenRevocationReasons.PasswordChanged;
+			var duration = tokenExpiresAtUtc.Value - now;
+			if (duration > TimeSpan.Zero) await tokenBlacklist.RevokeAsync(tokenId, duration, cancellationToken);
 		}
-		await db.SaveChangesAsync(cancellationToken);
 		return Result.Success();
 	}
 
@@ -254,12 +255,27 @@ public sealed class IdentityService(
 		return Result.Success();
 	}
 
-	private Task<int> RevokeAllUserRefreshTokensAsync(Guid userId, DateTime now, string reason, CancellationToken cancellationToken) =>
-		db.RefreshTokens
-			.Where(token => token.UserId == userId && token.RevokedAtUtc == null && token.ExpiresAtUtc > now)
-			.ExecuteUpdateAsync(setters => setters
-				.SetProperty(token => token.RevokedAtUtc, now)
-				.SetProperty(token => token.RevokedReason, reason), cancellationToken);
+	private async Task<int> RevokeAllUserRefreshTokensAsync(Guid userId, DateTime now, string reason, CancellationToken cancellationToken)
+	{
+		var query = db.RefreshTokens
+			.Where(token => token.UserId == userId && token.RevokedAtUtc == null && token.ExpiresAtUtc > now);
+
+		if (db.Database.ProviderName == "Microsoft.EntityFrameworkCore.InMemory")
+		{
+			var tokens = await query.ToListAsync(cancellationToken);
+			foreach (var token in tokens)
+			{
+				token.RevokedAtUtc = now;
+				token.RevokedReason = reason;
+			}
+			await db.SaveChangesAsync(cancellationToken);
+			return tokens.Count;
+		}
+
+		return await query.ExecuteUpdateAsync(setters => setters
+			.SetProperty(token => token.RevokedAtUtc, now)
+			.SetProperty(token => token.RevokedReason, reason), cancellationToken);
+	}
 
 	private static Result? ValidateRequired(params (string Name, string? Value)[] values)
 	{
@@ -273,12 +289,14 @@ public sealed class IdentityService(
 		return invalid.Length == 0 ? null : Result.Failure("validation_error", $"Campos informados não podem estar vazios: {string.Join(", ", invalid)}.");
 	}
 
-	public async Task<Result> LogoutAsync(Guid userId, string? refreshToken, string? tokenId, DateTime? tokenExpiresAtUtc, CancellationToken cancellationToken = default)
+	public async Task<Result> LogoutAsync(Guid? userId, string? refreshToken, string? tokenId, DateTime? tokenExpiresAtUtc, CancellationToken cancellationToken = default)
 	{
 		if (!string.IsNullOrWhiteSpace(refreshToken))
 		{
 			var tokenHash = HashRefreshToken(refreshToken);
-			var storedToken = await db.RefreshTokens.SingleOrDefaultAsync(x => x.UserId == userId && x.TokenHash == tokenHash, cancellationToken);
+			var storedToken = await db.RefreshTokens.SingleOrDefaultAsync(
+				x => x.TokenHash == tokenHash && (userId == null || x.UserId == userId.Value),
+				cancellationToken);
 			if (storedToken is not null && storedToken.RevokedAtUtc is null)
 			{
 				storedToken.RevokedAtUtc = DateTime.UtcNow;
