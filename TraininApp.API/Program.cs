@@ -202,3 +202,5 @@ app.MapHub<PaymentsHub>("/hubs/payments").RequireAuthorization();
 
 app.Run();
 
+public partial class Program { }
+

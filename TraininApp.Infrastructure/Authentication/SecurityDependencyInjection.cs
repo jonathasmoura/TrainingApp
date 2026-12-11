@@ -2,7 +2,9 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
@@ -38,6 +40,16 @@ public static class SecurityDependencyInjection
 			options.IterationCount = 310_000;
 		});
 		services.Configure<DataProtectionTokenProviderOptions>(options => options.TokenLifespan = TimeSpan.FromHours(1));
+		services.AddOptions<AdminSeedOptions>()
+			.Bind(configuration.GetSection(AdminSeedOptions.SectionName))
+			.Validate(options => !options.IsConfigured ||
+				(!string.IsNullOrWhiteSpace(options.UserName) &&
+				 !string.IsNullOrWhiteSpace(options.Email) &&
+				 !string.IsNullOrWhiteSpace(options.Password) &&
+				 !string.IsNullOrWhiteSpace(options.FirstName) &&
+				 !string.IsNullOrWhiteSpace(options.LastName)),
+				$"{AdminSeedOptions.SectionName} must contain UserName, Email, Password, FirstName and LastName when configured.")
+			.ValidateOnStart();
 		services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
 		services.AddOptions<JwtOptions>()
 			.Bind(configuration.GetSection(JwtOptions.SectionName))
@@ -50,7 +62,23 @@ public static class SecurityDependencyInjection
 
 		services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 			.AddJwtBearer(options => ConfigureJwtBearer(options, configuration));
-		services.AddAuthorization();
+		services.AddAuthorization(options =>
+		{
+			options.AddPolicy(AuthorizationPolicies.AdminOnly, policy =>
+				policy.RequireRole(AppRoles.Admin));
+			options.AddPolicy(AuthorizationPolicies.AdminOrProfessional, policy =>
+				policy.RequireRole(AppRoles.Admin, AppRoles.Professional));
+			options.AddPolicy(AuthorizationPolicies.ProfessionalOrMember, policy =>
+				policy.RequireRole(AppRoles.Admin, AppRoles.Professional, AppRoles.Member));
+			options.AddPolicy(AuthorizationPolicies.AdminOrMember, policy =>
+				policy.RequireRole(AppRoles.Admin, AppRoles.Member));
+			options.AddPolicy(AuthorizationPolicies.MemberOnly, policy =>
+				policy.RequireRole(AppRoles.Member));
+			options.AddPolicy(AuthorizationPolicies.AnyRole, policy =>
+				policy.RequireRole(AppRoles.Admin, AppRoles.Professional, AppRoles.Member));
+			options.AddPolicy(AuthorizationPolicies.AuthenticatedUser, policy =>
+				policy.RequireAuthenticatedUser());
+		});
 		return services;
 	}
 
@@ -73,6 +101,15 @@ public static class SecurityDependencyInjection
 		};
 		options.Events = new JwtBearerEvents
 		{
+			OnChallenge = async context =>
+			{
+				context.HandleResponse();
+				await WriteAuthorizationProblemAsync(context.HttpContext, StatusCodes.Status401Unauthorized, "Autenticação necessária.", "A solicitação exige um token de acesso válido.");
+			},
+			OnForbidden = async context =>
+			{
+				await WriteAuthorizationProblemAsync(context.HttpContext, StatusCodes.Status403Forbidden, "Acesso negado.", "Você não tem permissão para acessar este recurso.");
+			},
 			OnMessageReceived = context =>
 			{
 				var token = context.Request.Query["access_token"];
@@ -91,5 +128,24 @@ public static class SecurityDependencyInjection
 				if (await blacklist.IsRevokedAsync(tokenId, context.HttpContext.RequestAborted)) context.Fail("Token revoked.");
 			}
 		};
+	}
+
+	private static async Task WriteAuthorizationProblemAsync(HttpContext httpContext, int statusCode, string title, string detail)
+	{
+		if (httpContext.Response.HasStarted) return;
+
+		httpContext.Response.StatusCode = statusCode;
+		var problemDetailsService = httpContext.RequestServices.GetRequiredService<IProblemDetailsService>();
+		await problemDetailsService.WriteAsync(new ProblemDetailsContext
+		{
+			HttpContext = httpContext,
+			ProblemDetails = new ProblemDetails
+			{
+				Status = statusCode,
+				Title = title,
+				Detail = detail,
+				Instance = httpContext.Request.Path
+			}
+		});
 	}
 }

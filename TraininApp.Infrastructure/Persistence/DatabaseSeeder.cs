@@ -1,14 +1,24 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using TraininApp.Domain.Entities;
 using TraininApp.Domain.Enums;
+using TraininApp.Infrastructure.Authentication;
 
 namespace TraininApp.Infrastructure.Persistence;
 
-public sealed class DatabaseSeeder(AcademyDbContext db)
+public sealed class DatabaseSeeder(
+	AcademyDbContext db,
+	RoleManager<IdentityRole<Guid>> roleManager,
+	UserManager<ApplicationUser> userManager,
+	IOptions<AdminSeedOptions> adminSeedOptions)
 {
 	public async Task SeedAsync(CancellationToken cancellationToken = default)
 	{
-		await db.Database.MigrateAsync(cancellationToken);
+		if (db.Database.ProviderName != "Microsoft.EntityFrameworkCore.InMemory")
+			await db.Database.MigrateAsync(cancellationToken);
+		await SeedRolesAsync(cancellationToken);
+		await SeedAdminAsync(cancellationToken);
 		if (!await db.Plans.AnyAsync(cancellationToken))
 		{
 			db.Plans.AddRange(
@@ -26,6 +36,50 @@ public sealed class DatabaseSeeder(AcademyDbContext db)
 		}
 
 		await db.SaveChangesAsync(cancellationToken);
+	}
+
+	private async Task SeedRolesAsync(CancellationToken cancellationToken)
+	{
+		foreach (var roleName in AppRoles.All)
+		{
+			cancellationToken.ThrowIfCancellationRequested();
+			if (await roleManager.RoleExistsAsync(roleName)) continue;
+
+			var result = await roleManager.CreateAsync(new IdentityRole<Guid>(roleName));
+			if (!result.Succeeded)
+				throw new InvalidOperationException($"Unable to seed role '{roleName}': {string.Join("; ", result.Errors.Select(error => error.Description))}");
+		}
+	}
+
+	private async Task SeedAdminAsync(CancellationToken cancellationToken)
+	{
+		var options = adminSeedOptions.Value;
+		if (!options.IsConfigured) return;
+
+		cancellationToken.ThrowIfCancellationRequested();
+		var admin = await userManager.FindByNameAsync(options.UserName);
+		if (admin is null)
+		{
+			admin = new ApplicationUser
+			{
+				UserName = options.UserName.Trim(),
+				Email = options.Email.Trim(),
+				FirstName = options.FirstName.Trim(),
+				LastName = options.LastName.Trim(),
+				EmailConfirmed = true
+			};
+			var createResult = await userManager.CreateAsync(admin, options.Password);
+			if (!createResult.Succeeded)
+				throw new InvalidOperationException($"Unable to seed the Admin user: {string.Join("; ", createResult.Errors.Select(error => error.Description))}");
+		}
+
+		cancellationToken.ThrowIfCancellationRequested();
+		if (!await userManager.IsInRoleAsync(admin, AppRoles.Admin))
+		{
+			var roleResult = await userManager.AddToRoleAsync(admin, AppRoles.Admin);
+			if (!roleResult.Succeeded)
+				throw new InvalidOperationException($"Unable to assign the Admin role: {string.Join("; ", roleResult.Errors.Select(error => error.Description))}");
+		}
 	}
 }
 
