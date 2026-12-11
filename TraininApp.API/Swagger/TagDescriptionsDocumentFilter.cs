@@ -9,6 +9,7 @@ public sealed class TagDescriptionsDocumentFilter : IDocumentFilter
 		new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
 		{
 			["Auth"] = "Gerencia o cadastro, a autenticação, a renovação de tokens e o encerramento de sessões dos usuários.",
+			["Users"] = "Gerencia a consulta e a atualização do perfil e da senha do usuário autenticado.",
 			["Members"] = "Gerencia a consulta, a atualização e a exclusão dos membros cadastrados na academia.",
 			["Professionals"] = "Gerencia a consulta, a atualização e a exclusão dos profissionais da academia.",
 			["Plans"] = "Gerencia a criação, a consulta, a atualização e a exclusão dos planos de treinamento.",

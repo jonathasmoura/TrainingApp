@@ -1,7 +1,7 @@
 using TraininApp.Application.Abstractions;
 using TraininApp.Application.Common;
 using TraininApp.Application.Interfaces;
-using TraininApp.Domain.Services;
+using TraininApp.Domain.Interfaces;
 
 namespace TraininApp.Application.Features.Enrollments;
 

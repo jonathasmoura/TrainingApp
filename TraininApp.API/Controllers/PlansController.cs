@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Http.Metadata;
+using TraininApp.API.Contracts.Plans;
 using TraininApp.Application.Abstractions;
 using TraininApp.Application.Features.Plans;
 
@@ -20,10 +21,11 @@ public sealed class PlansController(IDispatcher dispatcher) : ControllerBase
 	[HttpPost]
 	[EndpointSummary("Criar plano")]
 	[EndpointDescription("Cadastra um novo plano de treinamento.")]
-	public async Task<IActionResult> Create(CreatePlanCommand command, CancellationToken cancellationToken)
+	public async Task<IActionResult> Create(CreatePlanRequest request, CancellationToken cancellationToken)
 	{
+		var command = new CreatePlanCommand(request.Name, request.MonthlyBaseAmount, request.EnrollmentFee, request.DurationMonths, request.DaysPerWeek);
 		var result = await dispatcher.Send(command, cancellationToken);
-		return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
+		return result.IsSuccess ? Ok(ToResponse(result.Value!)) : Problem(detail: result.Error?.Message, statusCode: StatusCodes.Status400BadRequest, title: result.Error?.Code);
 	}
 
 	[HttpPut("{id:guid}")]
@@ -35,4 +37,7 @@ public sealed class PlansController(IDispatcher dispatcher) : ControllerBase
 	[EndpointSummary("Excluir plano")]
 	[EndpointDescription("Exclui um plano de treinamento cadastrado.")]
 	public IActionResult Delete(Guid id) => StatusCode(StatusCodes.Status501NotImplemented);
+
+	private static PlanResponse ToResponse(TraininApp.Application.Dtos.PlanDto plan) =>
+		new(plan.Id, plan.Name, plan.MonthlyBaseAmount, plan.EnrollmentFee, plan.DurationMonths, plan.DaysPerWeek);
 }

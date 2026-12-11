@@ -1,4 +1,5 @@
-using TraininApp.Domain.Entities;
+using TraininApp.Application.Common;
+using TraininApp.Application.Dtos;
 
 namespace TraininApp.Application.Interfaces;
 
@@ -12,6 +13,6 @@ public interface ITimelineService
 	Task AddWorkoutPlanCreatedAsync(Guid memberId, Guid professionalId, Guid workoutPlanId, CancellationToken cancellationToken);
 	Task AddWorkoutPlanUpdatedAsync(Guid memberId, Guid professionalId, Guid workoutPlanId, CancellationToken cancellationToken);
 	Task AddInstallmentPaidAsync(Guid memberId, Guid installmentId, CancellationToken cancellationToken);
-	Task<IReadOnlyList<TimelineEntry>> GetMemberTimelineAsync(Guid memberId, DateTime? fromUtc, DateTime? toUtc, string? eventType, int page, int pageSize, CancellationToken cancellationToken);
-	Task<IReadOnlyList<TimelineEntry>> GetProfessionalTimelineAsync(Guid professionalId, DateTime? fromUtc, DateTime? toUtc, string? eventType, int page, int pageSize, CancellationToken cancellationToken);
+	Task<PagedResult<TimelineEntryDto>> GetMemberTimelineAsync(Guid memberId, DateTime? fromUtc, DateTime? toUtc, string? eventType, int page, int pageSize, CancellationToken cancellationToken);
+	Task<PagedResult<TimelineEntryDto>> GetProfessionalTimelineAsync(Guid professionalId, DateTime? fromUtc, DateTime? toUtc, string? eventType, int page, int pageSize, CancellationToken cancellationToken);
 }

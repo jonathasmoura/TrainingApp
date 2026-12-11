@@ -18,12 +18,12 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options) : ITokenServic
 		{
 			new(JwtRegisteredClaimNames.Sub, subject.UserId.ToString()),
 			new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
-			new(ClaimTypes.NameIdentifier, subject.UserId.ToString()),
-			new(ClaimTypes.Name, subject.UserName),
-			new(ClaimTypes.Email, subject.Email)
+			new(JwtRegisteredClaimNames.Iat, EpochTime.GetIntDate(DateTime.UtcNow).ToString(), ClaimValueTypes.Integer64),
+			new(JwtRegisteredClaimNames.Name, subject.UserName),
+			new(JwtRegisteredClaimNames.Email, subject.Email)
 		};
 
-		claims.AddRange(subject.Roles.Select(role => new Claim(ClaimTypes.Role, role)));
+		claims.AddRange(subject.Roles.Select(role => new Claim("role", role)));
 		var credentials = new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_options.Key)), SecurityAlgorithms.HmacSha256);
 		var token = new JwtSecurityToken(_options.Issuer, _options.Audience, claims, expires: expiresAtUtc, signingCredentials: credentials);
 

@@ -37,7 +37,6 @@ public static class SecurityDependencyInjection
 			options.CompatibilityMode = PasswordHasherCompatibilityMode.IdentityV3;
 			options.IterationCount = 310_000;
 		});
-		services.AddScoped<IPasswordHasher<ApplicationUser>, PasswordHasher<ApplicationUser>>();
 		services.Configure<DataProtectionTokenProviderOptions>(options => options.TokenLifespan = TimeSpan.FromHours(1));
 		services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
 		services.AddOptions<JwtOptions>()
@@ -46,6 +45,7 @@ public static class SecurityDependencyInjection
 			.Validate(options => !string.IsNullOrWhiteSpace(options.Issuer), "Jwt:Issuer is required.")
 			.Validate(options => !string.IsNullOrWhiteSpace(options.Audience), "Jwt:Audience is required.")
 			.Validate(options => options.ExpirationMinutes is >= 5 and <= 60, "Jwt:ExpirationMinutes must be between 5 and 60.")
+			.Validate(options => options.RefreshTokenExpirationDays is >= 1 and <= 90, "Jwt:RefreshTokenExpirationDays must be between 1 and 90.")
 			.ValidateOnStart();
 
 		services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -67,6 +67,8 @@ public static class SecurityDependencyInjection
 			ValidateAudience = true,
 			ValidAudience = jwtOptions.Audience,
 			ValidateLifetime = true,
+			NameClaimType = JwtRegisteredClaimNames.Sub,
+			RoleClaimType = "role",
 			ClockSkew = TimeSpan.Zero
 		};
 		options.Events = new JwtBearerEvents
@@ -80,7 +82,11 @@ public static class SecurityDependencyInjection
 			OnTokenValidated = async context =>
 			{
 				var tokenId = context.Principal?.FindFirst(JwtRegisteredClaimNames.Jti)?.Value;
-				if (tokenId is null) return;
+				if (string.IsNullOrWhiteSpace(tokenId))
+				{
+					context.Fail("Missing token identifier (jti).");
+					return;
+				}
 				var blacklist = context.HttpContext.RequestServices.GetRequiredService<ITokenBlacklistService>();
 				if (await blacklist.IsRevokedAsync(tokenId, context.HttpContext.RequestAborted)) context.Fail("Token revoked.");
 			}

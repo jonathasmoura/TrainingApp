@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using TraininApp.Application.Common;
+using TraininApp.Application.Dtos;
 using TraininApp.Application.Interfaces;
 using TraininApp.Domain.Entities;
 using TraininApp.Infrastructure.Persistence;
@@ -37,20 +39,48 @@ public sealed class TimelineService(AcademyDbContext dbContext) : ITimelineServi
 		return Task.CompletedTask;
 	}
 
-	public async Task<IReadOnlyList<TimelineEntry>> GetMemberTimelineAsync(Guid memberId, DateTime? fromUtc, DateTime? toUtc, string? eventType, int page, int pageSize, CancellationToken cancellationToken)
+	public async Task<PagedResult<TimelineEntryDto>> GetMemberTimelineAsync(Guid memberId, DateTime? fromUtc, DateTime? toUtc, string? eventType, int page, int pageSize, CancellationToken cancellationToken)
 	{
 		var query = Filter(dbContext.Set<TimelineEntry>().AsNoTracking(), fromUtc, toUtc, eventType)
 			.Where(item => item.MemberId == memberId);
-		return await query.OrderByDescending(item => item.OccurredAtUtc).ThenByDescending(item => item.Id)
-			.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
+		return await CreatePageAsync(query, page, pageSize, cancellationToken);
 	}
 
-	public async Task<IReadOnlyList<TimelineEntry>> GetProfessionalTimelineAsync(Guid professionalId, DateTime? fromUtc, DateTime? toUtc, string? eventType, int page, int pageSize, CancellationToken cancellationToken)
+	public async Task<PagedResult<TimelineEntryDto>> GetProfessionalTimelineAsync(Guid professionalId, DateTime? fromUtc, DateTime? toUtc, string? eventType, int page, int pageSize, CancellationToken cancellationToken)
 	{
 		var query = Filter(dbContext.Set<TimelineEntry>().AsNoTracking(), fromUtc, toUtc, eventType)
 			.Where(item => item.ProfessionalId == professionalId);
-		return await query.OrderByDescending(item => item.OccurredAtUtc).ThenByDescending(item => item.Id)
-			.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
+		return await CreatePageAsync(query, page, pageSize, cancellationToken);
+	}
+
+	private static async Task<PagedResult<TimelineEntryDto>> CreatePageAsync(
+		IQueryable<TimelineEntry> query,
+		int page,
+		int pageSize,
+		CancellationToken cancellationToken)
+	{
+		if (page < 1) throw new ArgumentOutOfRangeException(nameof(page), "Page must be greater than zero.");
+		if (pageSize is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(pageSize), "PageSize must be between 1 and 100.");
+
+		var totalItems = await query.CountAsync(cancellationToken);
+		var items = await query
+			.OrderByDescending(item => item.OccurredAtUtc)
+			.ThenByDescending(item => item.Id)
+			.Skip((page - 1) * pageSize)
+			.Take(pageSize)
+			.Select(item => new TimelineEntryDto(
+				item.Id,
+				item.MemberId,
+				item.ProfessionalId,
+				item.EventType,
+				item.Title,
+				item.Description,
+				item.OccurredAtUtc,
+				item.RelatedEntityId,
+				item.RelatedEntityType))
+			.ToListAsync(cancellationToken);
+
+		return new PagedResult<TimelineEntryDto>(items, page, pageSize, totalItems);
 	}
 
 	private static IQueryable<TimelineEntry> Filter(IQueryable<TimelineEntry> query, DateTime? fromUtc, DateTime? toUtc, string? eventType)
