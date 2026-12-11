@@ -31,6 +31,7 @@ public static class DependencyInjection
 		services.AddSingleton<ITokenBlacklistService, TokenBlacklistService>(); services.AddScoped<IIdempotencyService, IdempotencyService>(); services.AddScoped<IPaymentOutboxWriter, PaymentOutboxWriter>();
 		services.AddScoped<ITokenService, JwtTokenService>();
 		services.AddScoped<IIdentityService, IdentityService>();
+		services.AddScoped<IResourceOwnershipService, ResourceOwnershipService>();
 		services.AddScoped<IPasswordResetEmailSender, PasswordResetEmailSender>();
 		services.AddScoped<IDispatcher, Dispatcher>();
 		var application = typeof(TraininApp.Application.Features.Members.ListMembersQuery).Assembly;
