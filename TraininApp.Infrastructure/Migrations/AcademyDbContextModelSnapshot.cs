@@ -309,21 +309,25 @@ namespace TraininApp.Infrastructure.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<string>("GuardianName")
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
 
                     b.Property<string>("GuardianTaxId")
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(14)
+                        .HasColumnType("nvarchar(14)");
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
 
                     b.Property<bool>("ParQSigned")
                         .HasColumnType("bit");
 
                     b.Property<string>("TaxId")
                         .IsRequired()
-                        .HasColumnType("nvarchar(450)");
+                        .HasMaxLength(14)
+                        .HasColumnType("nvarchar(14)");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");

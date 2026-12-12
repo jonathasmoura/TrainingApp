@@ -7,6 +7,7 @@ public interface IIdentityService
 {
 	Task<Result> RegisterAsync(RegisterData data, CancellationToken cancellationToken = default);
 	Task<Result<Guid>> ProvisionProfessionalAsync(ProfessionalRegistrationData data, CancellationToken cancellationToken = default);
+	Task<Result<Guid>> ProvisionMemberAsync(MemberRegistrationData data, CancellationToken cancellationToken = default);
 	Task<Result<AuthenticationResult>> LoginAsync(LoginData data, CancellationToken cancellationToken = default);
 	Task<Result<AuthenticationResult>> RefreshAsync(string refreshToken, CancellationToken cancellationToken = default);
 	Task<Result<UserProfileData>> GetProfileAsync(Guid userId, CancellationToken cancellationToken = default);

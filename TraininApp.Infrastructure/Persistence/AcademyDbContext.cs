@@ -32,6 +32,10 @@ public sealed class AcademyDbContext(DbContextOptions<AcademyDbContext> options)
 		foreach (var property in b.Model.GetEntityTypes().SelectMany(e => e.GetProperties()).Where(p => p.ClrType == typeof(decimal))) property.SetColumnType("decimal(18,2)");
 		b.Entity<Member>().HasIndex(x => x.TaxId).IsUnique(); b.Entity<Professional>().HasIndex(x => x.TaxId).IsUnique(); b.Entity<Professional>().HasIndex(x => x.LicenseNumber).IsUnique();
 		b.Entity<Member>().HasIndex(x => x.UserId).IsUnique();
+		b.Entity<Member>().Property(x => x.Name).HasMaxLength(150).IsRequired();
+		b.Entity<Member>().Property(x => x.TaxId).HasMaxLength(14).IsRequired();
+		b.Entity<Member>().Property(x => x.GuardianName).HasMaxLength(150);
+		b.Entity<Member>().Property(x => x.GuardianTaxId).HasMaxLength(14);
 		b.Entity<Professional>().Property(x => x.Name).HasMaxLength(150).IsRequired();
 		b.Entity<Professional>().Property(x => x.TaxId).HasMaxLength(14).IsRequired();
 		b.Entity<Professional>().Property(x => x.LicenseNumber).HasMaxLength(30).IsRequired();
