@@ -21,6 +21,7 @@ public sealed class IdentityService(
 	IOptions<JwtOptions> jwtOptions) : IIdentityService
 {
 	private const string MemberRole = "Member";
+	private const string ProfessionalRole = "Professional";
 	private readonly JwtOptions _jwtOptions = jwtOptions.Value;
 
 	public async Task<Result> RegisterAsync(RegisterData data, CancellationToken cancellationToken = default)
@@ -72,6 +73,51 @@ public sealed class IdentityService(
 		await db.SaveChangesAsync(cancellationToken);
 		await transaction.CommitAsync(cancellationToken);
 		return Result.Success();
+	}
+
+	public async Task<Result<Guid>> ProvisionProfessionalAsync(ProfessionalRegistrationData data, CancellationToken cancellationToken = default)
+	{
+		var validation = ValidateRequired(
+			(nameof(data.UserName), data.UserName),
+			(nameof(data.Email), data.Email),
+			(nameof(data.MobilePhone), data.MobilePhone),
+			(nameof(data.Password), data.Password),
+			(nameof(data.Name), data.Name),
+			(nameof(data.TaxId), data.TaxId),
+			(nameof(data.LicenseNumber), data.LicenseNumber),
+			(nameof(data.Specialty), data.Specialty));
+		if (validation is not null) return Result<Guid>.Failure(validation.Error!.Code, validation.Error.Message);
+
+		var nameParts = data.Name.Trim().Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+		var firstName = nameParts[0];
+		var lastName = nameParts.Length > 1 ? nameParts[1] : nameParts[0];
+		await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+		var user = new ApplicationUser
+		{
+			UserName = data.UserName.Trim(),
+			Email = data.Email.Trim(),
+			PhoneNumber = data.MobilePhone.Trim(),
+			FirstName = firstName,
+			LastName = lastName
+		};
+		var createResult = await userManager.CreateAsync(user, data.Password);
+		if (!createResult.Succeeded) return Result<Guid>.Failure("Identity.Invalid", string.Join(" ", createResult.Errors.Select(x => x.Description)));
+		var roleResult = await EnsureRoleAsync(ProfessionalRole, cancellationToken);
+		if (!roleResult.IsSuccess) return Result<Guid>.Failure(roleResult.Error!.Code, roleResult.Error.Message);
+		var professional = new Professional(user.Id, data.Name.Trim(), data.TaxId.Trim(), data.LicenseNumber.Trim(), data.LicenseExpirationDate, data.Specialty.Trim());
+		db.Professionals.Add(professional);
+		var assignment = await userManager.AddToRoleAsync(user, ProfessionalRole);
+		if (!assignment.Succeeded) return Result<Guid>.Failure("Identity.Invalid", string.Join(" ", assignment.Errors.Select(x => x.Description)));
+		await db.SaveChangesAsync(cancellationToken);
+		if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+		return Result<Guid>.Success(professional.Id);
+	}
+
+	private async Task<Result> EnsureRoleAsync(string role, CancellationToken cancellationToken)
+	{
+		if (await roleManager.RoleExistsAsync(role)) return Result.Success();
+		var result = await roleManager.CreateAsync(new IdentityRole<Guid>(role));
+		return result.Succeeded ? Result.Success() : Result.Failure("Identity.Invalid", string.Join(" ", result.Errors.Select(x => x.Description)));
 	}
 
 	public async Task<Result<AuthenticationResult>> LoginAsync(LoginData data, CancellationToken cancellationToken = default)
