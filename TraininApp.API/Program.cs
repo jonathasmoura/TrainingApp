@@ -1,5 +1,6 @@
 using Microsoft.OpenApi;
 using Microsoft.AspNetCore.Mvc;
+using FluentValidation;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
 using System.Reflection;
@@ -193,7 +194,25 @@ builder.Services.AddHostedService<PaymentOutboxProcessor>();
 
 var app = builder.Build();
 
-app.UseExceptionHandler();
+app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
+{
+	var exception = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;
+	if (exception is ValidationException validationException)
+	{
+		context.Response.StatusCode = StatusCodes.Status400BadRequest;
+		context.Response.ContentType = "application/problem+json";
+		var errors = validationException.Errors.GroupBy(x => x.PropertyName).ToDictionary(x => x.Key, x => x.Select(error => error.ErrorMessage).ToArray());
+		await context.Response.WriteAsJsonAsync(new ValidationProblemDetails(errors)
+		{
+			Status = StatusCodes.Status400BadRequest,
+			Title = "A requisição contém dados inválidos.",
+			Instance = context.Request.Path
+		});
+		return;
+	}
+	context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+	await context.Response.WriteAsJsonAsync(new ProblemDetails { Status = context.Response.StatusCode, Title = "Ocorreu um erro interno." });
+}));
 app.UseStatusCodePages();
 
 await using (var scope = app.Services.CreateAsyncScope())

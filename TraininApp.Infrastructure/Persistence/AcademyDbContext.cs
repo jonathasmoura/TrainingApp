@@ -32,6 +32,8 @@ public sealed class AcademyDbContext(DbContextOptions<AcademyDbContext> options)
 		foreach (var property in b.Model.GetEntityTypes().SelectMany(e => e.GetProperties()).Where(p => p.ClrType == typeof(decimal))) property.SetColumnType("decimal(18,2)");
 		b.Entity<Member>().HasIndex(x => x.TaxId).IsUnique(); b.Entity<Professional>().HasIndex(x => x.TaxId).IsUnique(); b.Entity<Professional>().HasIndex(x => x.LicenseNumber).IsUnique();
 		b.Entity<Member>().HasIndex(x => x.UserId).IsUnique();
+		b.Entity<Plan>().Property(x => x.Name).HasMaxLength(100).IsRequired();
+		b.Entity<Plan>().HasIndex(x => x.Name).IsUnique();
 		b.Entity<Member>().HasOne<ApplicationUser>().WithOne().HasForeignKey<Member>(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
 		b.Entity<Enrollment>().Property(x => x.RowVersion).IsRowVersion(); b.Entity<Installment>().Property(x => x.RowVersion).IsRowVersion();
 		b.Entity<Enrollment>().HasMany(x => x.Installments).WithOne(x => x.Enrollment).HasForeignKey(x => x.EnrollmentId).OnDelete(DeleteBehavior.Cascade);

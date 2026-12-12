@@ -12,7 +12,7 @@ public sealed class Dispatcher(IServiceProvider services) : IDispatcher
 		var validators = (IEnumerable<object>?)services.GetService(typeof(IEnumerable<>).MakeGenericType(validatorType)) ?? [];
 		foreach (var validator in validators)
 		{
-			var result = await (Task<FluentValidation.Results.ValidationResult>)validatorType.GetMethod("ValidateAsync", [typeof(IValidationContext), typeof(CancellationToken)])!.Invoke(validator, [new ValidationContext<object>(command), ct])!;
+			var result = await ((IValidator)validator).ValidateAsync(new ValidationContext<object>(command), ct);
 			if (!result.IsValid) throw new ValidationException(result.Errors);
 		}
 		var handlerType = typeof(ICommandHandler<,>).MakeGenericType(command.GetType(), typeof(TResponse));

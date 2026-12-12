@@ -63,7 +63,7 @@ public sealed class AuthorizationIntegrationTests(CustomWebApplicationFactory fa
 	public async Task AnonymousLogin_StillUsesIpRateLimit()
 	{
 		using var client = factory.CreateClient();
-		using var content = new StringContent("{\"userName\":\"unknown-user\",\"password\":\"WrongPassword1!\"}", Encoding.UTF8, "application/json");
+		var content = new StringContent("{\"userName\":\"unknown-user\",\"password\":\"WrongPassword1!\"}", Encoding.UTF8, "application/json");
 
 		for (var attempt = 0; attempt < 5; attempt++)
 		{
