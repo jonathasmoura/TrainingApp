@@ -4,7 +4,7 @@ namespace TraininApp.API.Contracts.Plans;
 
 public sealed record CreatePlanRequest
 {
-	[Required, StringLength(200)]
+	[Required, StringLength(100)]
 	public string Name { get; init; } = string.Empty;
 
 	[Range(0, double.MaxValue)]

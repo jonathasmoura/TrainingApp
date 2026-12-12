@@ -6,4 +6,5 @@ public sealed record PlanResponse(
 	decimal MonthlyBaseAmount,
 	decimal EnrollmentFee,
 	int DurationMonths,
-	int DaysPerWeek);
+	int DaysPerWeek,
+	bool Active);
