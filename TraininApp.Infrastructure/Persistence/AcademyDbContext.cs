@@ -34,6 +34,10 @@ public sealed class AcademyDbContext(DbContextOptions<AcademyDbContext> options)
 		b.Entity<Member>().HasIndex(x => x.UserId).IsUnique();
 		b.Entity<Plan>().Property(x => x.Name).HasMaxLength(100).IsRequired();
 		b.Entity<Plan>().HasIndex(x => x.Name).IsUnique();
+		b.Entity<Exercise>().Property(x => x.Name).HasMaxLength(100).IsRequired();
+		b.Entity<Exercise>().HasIndex(x => x.Name).IsUnique();
+		b.Entity<Exercise>().Property(x => x.Equipment).HasMaxLength(100).IsRequired();
+		b.Entity<Exercise>().Property(x => x.VideoUrl).HasMaxLength(500);
 		b.Entity<Member>().HasOne<ApplicationUser>().WithOne().HasForeignKey<Member>(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
 		b.Entity<Enrollment>().Property(x => x.RowVersion).IsRowVersion(); b.Entity<Installment>().Property(x => x.RowVersion).IsRowVersion();
 		b.Entity<Enrollment>().HasMany(x => x.Installments).WithOne(x => x.Enrollment).HasForeignKey(x => x.EnrollmentId).OnDelete(DeleteBehavior.Cascade);
