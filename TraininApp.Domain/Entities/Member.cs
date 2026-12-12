@@ -13,7 +13,8 @@ public sealed class Member : BaseEntity
 	public string? GuardianName { get; private set; }
 	public string? GuardianTaxId { get; private set; }
 	public bool ParQSigned { get; private set; }
-	public void Update(string name, DateOnly birthDate, string? guardianName, string? guardianTaxId, bool parQ) { Name = name; BirthDate = birthDate; GuardianName = guardianName; GuardianTaxId = guardianTaxId; ParQSigned = parQ; UpdatedAt = DateTime.UtcNow; }
+	public void Update(string name, string taxId, DateOnly birthDate, string? guardianName, string? guardianTaxId, bool parQ) { Name = name; TaxId = taxId; BirthDate = birthDate; GuardianName = guardianName; GuardianTaxId = guardianTaxId; ParQSigned = parQ; UpdatedAt = DateTime.UtcNow; }
+	public void Update(string name, DateOnly birthDate, string? guardianName, string? guardianTaxId, bool parQ) => Update(name, TaxId, birthDate, guardianName, guardianTaxId, parQ);
 	public void SignParQ() => ParQSigned = true;
 }
 

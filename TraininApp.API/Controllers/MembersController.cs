@@ -2,7 +2,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Http.Metadata;
 using TraininApp.API.Contracts.Members;
+using TraininApp.API.Contracts.Common;
 using TraininApp.Application.Abstractions;
+using TraininApp.Application.Common;
 using TraininApp.Application.Features.Members;
 using TraininApp.Application.Interfaces;
 using TraininApp.Infrastructure.Authentication;
@@ -19,10 +21,10 @@ public sealed class MembersController(IDispatcher dispatcher, IResourceOwnership
 	[Authorize(Policy = AuthorizationPolicies.AdminOrProfessional)]
 	[EndpointSummary("Listar membros")]
 	[EndpointDescription("Retorna a lista de membros cadastrados.")]
-	public async Task<IReadOnlyList<MemberResponse>> List(CancellationToken cancellationToken)
+	public async Task<IActionResult> List([FromQuery] int page = 1, [FromQuery] int pageSize = 20, [FromQuery] bool? active = null, [FromQuery] bool? parQSigned = null, [FromQuery] string? search = null, CancellationToken cancellationToken = default)
 	{
-		var members = await dispatcher.Query(new ListMembersQuery(), cancellationToken);
-		return members.Select(ToResponse).ToList();
+		var result = await dispatcher.Query(new ListMembersQuery(page, pageSize, active, parQSigned, search), cancellationToken);
+		return Ok(new PagedResponse<MemberResponse>(result.Items.Select(ToResponse).ToList(), result.Page, result.PageSize, result.TotalItems));
 	}
 
 	[HttpGet("{id:guid}")]
@@ -37,22 +39,68 @@ public sealed class MembersController(IDispatcher dispatcher, IResourceOwnership
 		return result.IsSuccess ? Ok(ToResponse(result.Value!)) : Problem(detail: result.Error?.Message, statusCode: StatusCodes.Status404NotFound, title: result.Error?.Code);
 	}
 
+	[HttpPost]
+	[Authorize(Policy = AuthorizationPolicies.AdminOrProfessional)]
+	[EndpointSummary("Criar membro")]
+	public async Task<IActionResult> Create(CreateMemberRequest request, CancellationToken cancellationToken)
+	{
+		var result = await dispatcher.Send(new CreateMemberCommand(request.UserName, request.Email, request.MobilePhone, request.Password, request.Name, request.TaxId, request.BirthDate, request.GuardianName, request.GuardianTaxId), cancellationToken);
+		return result.IsSuccess ? StatusCode(StatusCodes.Status201Created, ToResponse(result.Value!)) : MemberError(result.Error!);
+	}
+
 	[HttpPut("{id:guid}")]
 	[Authorize(Policy = AuthorizationPolicies.AdminOrMember)]
 	[EndpointSummary("Atualizar membro")]
 	[EndpointDescription("Atualiza os dados de um membro existente.")]
-	public async Task<IActionResult> Update(Guid id, CancellationToken cancellationToken)
+	public async Task<IActionResult> Update(Guid id, UpdateMemberRequest request, CancellationToken cancellationToken)
 	{
 		if (!await ownershipService.CanAccessMemberAsync(id, User, cancellationToken)) return Forbid();
-		return StatusCode(StatusCodes.Status501NotImplemented);
+		var result = await dispatcher.Send(new UpdateMemberCommand(id, request.Name, request.TaxId, request.BirthDate, request.GuardianName, request.GuardianTaxId, request.ParQSigned), cancellationToken);
+		return result.IsSuccess ? Ok(ToResponse(result.Value!)) : MemberError(result.Error!);
+	}
+
+	[HttpPatch("{id:guid}/sign-parq")]
+	[Authorize(Policy = AuthorizationPolicies.AdminOrMember)]
+	public async Task<IActionResult> SignParQ(Guid id, CancellationToken cancellationToken)
+	{
+		if (!await ownershipService.CanAccessMemberAsync(id, User, cancellationToken)) return Forbid();
+		var result = await dispatcher.Send(new SignMemberParQCommand(id), cancellationToken);
+		return result.IsSuccess ? NoContent() : MemberError(result.Error!);
+	}
+
+	[HttpPatch("{id:guid}/activate")]
+	[Authorize(Policy = AuthorizationPolicies.AdminOnly)]
+	public async Task<IActionResult> Activate(Guid id, CancellationToken cancellationToken)
+	{
+		var result = await dispatcher.Send(new ActivateMemberCommand(id), cancellationToken);
+		return result.IsSuccess ? NoContent() : MemberError(result.Error!);
+	}
+
+	[HttpPatch("{id:guid}/deactivate")]
+	[Authorize(Policy = AuthorizationPolicies.AdminOnly)]
+	public async Task<IActionResult> Deactivate(Guid id, CancellationToken cancellationToken)
+	{
+		var result = await dispatcher.Send(new DeactivateMemberCommand(id), cancellationToken);
+		return result.IsSuccess ? NoContent() : MemberError(result.Error!);
 	}
 
 	[HttpDelete("{id:guid}")]
 	[Authorize(Policy = AuthorizationPolicies.AdminOnly)]
 	[EndpointSummary("Excluir membro")]
 	[EndpointDescription("Exclui um membro cadastrado.")]
-	public IActionResult Delete(Guid id) => StatusCode(StatusCodes.Status501NotImplemented);
+	public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
+	{
+		var result = await dispatcher.Send(new DeleteMemberCommand(id), cancellationToken);
+		return result.IsSuccess ? NoContent() : MemberError(result.Error!);
+	}
 
 	private static MemberResponse ToResponse(TraininApp.Application.Dtos.MemberDto member) =>
-		new(member.Id, member.Name, member.TaxId, member.BirthDate, member.ParQSigned);
+		new(member.Id, member.UserId, member.Name, member.TaxId, member.BirthDate, member.GuardianName, member.GuardianTaxId, member.ParQSigned, member.Active);
+
+	private IActionResult MemberError(Error error) => error.Code switch
+	{
+		"Member.NotFound" => NotFound(new ProblemDetails { Title = error.Code, Detail = error.Message, Status = StatusCodes.Status404NotFound }),
+		"Member.DuplicateTaxId" or "Member.HasActiveEnrollments" => Conflict(new ProblemDetails { Title = error.Code, Detail = error.Message, Status = StatusCodes.Status409Conflict }),
+		_ => BadRequest(new ProblemDetails { Title = error.Code, Detail = error.Message, Status = StatusCodes.Status400BadRequest })
+	};
 }

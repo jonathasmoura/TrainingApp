@@ -12,7 +12,7 @@ public sealed class GetMemberByIdHandler(IMemberRepository repository) : IQueryH
 		var member = await repository.GetByIdAsync(query.Id, cancellationToken);
 		return member is null
 			? Result<MemberDto>.Failure("not_found", "Membro não encontrado.")
-			: Result<MemberDto>.Success(new MemberDto(member.Id, member.Name, member.TaxId, member.BirthDate, member.ParQSigned));
+			: Result<MemberDto>.Success(CreateMemberHandler.ToDto(member));
 	}
 }
 

@@ -1,12 +1,16 @@
 using TraininApp.Application.Abstractions;
 using TraininApp.Application.Dtos;
+using TraininApp.Application.Common;
 using TraininApp.Application.Interfaces;
 
 namespace TraininApp.Application.Features.Members;
 
-public sealed class ListMembersHandler(IMemberRepository repository) : IQueryHandler<ListMembersQuery, IReadOnlyList<MemberDto>>
+public sealed class ListMembersHandler(IMemberRepository repository) : IQueryHandler<ListMembersQuery, PagedResult<MemberDto>>
 {
-	public async Task<IReadOnlyList<MemberDto>> Handle(ListMembersQuery _, CancellationToken cancellationToken) =>
-		(await repository.ListAsync(cancellationToken)).Select(a => new MemberDto(a.Id, a.Name, a.TaxId, a.BirthDate, a.ParQSigned)).ToList();
+	public async Task<PagedResult<MemberDto>> Handle(ListMembersQuery query, CancellationToken cancellationToken)
+	{
+		var result = await repository.ListPagedAsync(query.Page, query.PageSize, query.Active, query.ParQSigned, query.Search, cancellationToken);
+		return new PagedResult<MemberDto>(result.Items.Select(CreateMemberHandler.ToDto).ToList(), result.Page, result.PageSize, result.TotalItems);
+	}
 }
 
