@@ -11,7 +11,7 @@ public sealed class DeletePlanHandler(IPlanRepository repository, IUnitOfWork un
 		var plan = await repository.GetByIdAsync(command.Id, cancellationToken);
 		if (plan is null) return Result.Failure("Plan.NotFound", "Plan not found.");
 		if (await repository.HasActiveEnrollmentsAsync(command.Id, cancellationToken)) return Result.Failure("Plan.HasActiveEnrollments", "The plan cannot be deleted because it has active enrollments.");
-		repository.Remove(plan);
+		plan.Deactivate();
 		await unitOfWork.SaveChangesAsync(cancellationToken);
 		return Result.Success();
 	}

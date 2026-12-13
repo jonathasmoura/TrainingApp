@@ -10,7 +10,7 @@ public sealed class DeactivatePlanHandler(IPlanRepository repository, IUnitOfWor
 	{
 		var plan = await repository.GetByIdAsync(command.Id, cancellationToken);
 		if (plan is null) return Result.Failure("Plan.NotFound", "Plan not found.");
-		plan.Desativar();
+		plan.Deactivate();
 		await unitOfWork.SaveChangesAsync(cancellationToken);
 		return Result.Success();
 	}

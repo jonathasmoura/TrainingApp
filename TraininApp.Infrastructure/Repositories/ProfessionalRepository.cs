@@ -50,4 +50,8 @@ public sealed class ProfessionalRepository(AcademyDbContext db) : Repository<Pro
 	public Task<bool> HasActiveWorkoutPlansAsync(Guid professionalId, CancellationToken cancellationToken = default) => db.WorkoutPlans.AnyAsync(x => x.ProfessionalId == professionalId && x.Active, cancellationToken);
 
 	public void Remove(Professional professional) => db.Professionals.Remove(professional);
+
+	public Task<Professional?> GetByIdIncludingInactiveAsync(Guid id, CancellationToken cancellationToken = default) =>
+		db.Professionals.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
 }

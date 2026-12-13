@@ -10,7 +10,7 @@ public sealed class DeactivateProfessionalHandler(IProfessionalRepository reposi
 	{
 		var professional = await repository.GetByIdAsync(command.Id, cancellationToken);
 		if (professional is null) return Result.Failure("Professional.NotFound", "Professional not found.");
-		professional.Desativar();
+		professional.Deactivate();
 		await unitOfWork.SaveChangesAsync(cancellationToken);
 		return Result.Success();
 	}

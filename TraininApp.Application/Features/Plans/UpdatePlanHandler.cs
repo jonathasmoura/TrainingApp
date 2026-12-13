@@ -9,7 +9,7 @@ public sealed class UpdatePlanHandler(IPlanRepository repository, IUnitOfWork un
 {
 	public async Task<Result<PlanDto>> Handle(UpdatePlanCommand command, CancellationToken cancellationToken)
 	{
-		var plan = await repository.GetByIdAsync(command.Id, cancellationToken);
+		var plan = await repository.GetByIdIncludingInactiveAsync(command.Id, cancellationToken);
 		if (plan is null) return Result<PlanDto>.Failure("Plan.NotFound", "Plan not found.");
 		var name = command.Name.Trim();
 		if (await repository.ExistsByNameAsync(name, command.Id, cancellationToken)) return Result<PlanDto>.Failure("Plan.DuplicateName", "A plan with this name already exists.");

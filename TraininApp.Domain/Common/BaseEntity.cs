@@ -8,7 +8,7 @@ public abstract class BaseEntity
 	public DateTime CreatedAt { get; protected set; } = DateTime.UtcNow;
 	public DateTime? UpdatedAt { get; protected set; }
 	public bool Active { get; protected set; } = true;
-	public void Desativar() { Active = false; UpdatedAt = DateTime.UtcNow; }
-	public void Reativar() { Active = true; UpdatedAt = DateTime.UtcNow; }
+	public void Deactivate() { Active = false; UpdatedAt = DateTime.UtcNow; }
+	public void Reactivate() { Active = true; UpdatedAt = DateTime.UtcNow; }
 }
 

@@ -9,7 +9,7 @@ public sealed class UpdateMemberHandler(IMemberRepository repository, IUnitOfWor
 {
 	public async Task<Result<MemberDto>> Handle(UpdateMemberCommand command, CancellationToken cancellationToken)
 	{
-		var member = await repository.GetByIdAsync(command.Id, cancellationToken);
+		var member = await repository.GetByIdIncludingInactiveAsync(command.Id, cancellationToken);
 		if (member is null) return Result<MemberDto>.Failure("Member.NotFound", "Member not found.");
 		var taxId = CreateMemberHandler.NormalizeTaxId(command.TaxId);
 		if (await repository.ExistsByTaxIdAsync(taxId, command.Id, cancellationToken)) return Result<MemberDto>.Failure("Member.DuplicateTaxId", "A member with this TaxId already exists.");

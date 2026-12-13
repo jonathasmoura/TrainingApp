@@ -38,4 +38,7 @@ public sealed class ExerciseRepository(AcademyDbContext db) : Repository<Exercis
 	public Task<bool> HasWorkoutItemsAsync(Guid exerciseId, CancellationToken cancellationToken = default) => db.WorkoutItems.AnyAsync(x => x.ExerciseId == exerciseId, cancellationToken);
 
 	public void Remove(Exercise exercise) => db.Exercises.Remove(exercise);
+
+	public Task<Exercise?> GetByIdIncludingInactiveAsync(Guid id, CancellationToken cancellationToken = default) =>
+		db.Exercises.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 }

@@ -10,7 +10,7 @@ public sealed class DeactivateExerciseHandler(IExerciseRepository repository, IU
 	{
 		var exercise = await repository.GetByIdAsync(command.Id, cancellationToken);
 		if (exercise is null) return Result.Failure("Exercise.NotFound", "Exercise not found.");
-		exercise.Desativar();
+		exercise.Deactivate();
 		await unitOfWork.SaveChangesAsync(cancellationToken);
 		return Result.Success();
 	}

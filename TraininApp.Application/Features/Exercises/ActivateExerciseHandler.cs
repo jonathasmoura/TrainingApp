@@ -8,9 +8,9 @@ public sealed class ActivateExerciseHandler(IExerciseRepository repository, IUni
 {
 	public async Task<Result> Handle(ActivateExerciseCommand command, CancellationToken cancellationToken)
 	{
-		var exercise = await repository.GetByIdAsync(command.Id, cancellationToken);
+		var exercise = await repository.GetByIdIncludingInactiveAsync(command.Id, cancellationToken);
 		if (exercise is null) return Result.Failure("Exercise.NotFound", "Exercise not found.");
-		exercise.Reativar();
+		exercise.Reactivate();
 		await unitOfWork.SaveChangesAsync(cancellationToken);
 		return Result.Success();
 	}
