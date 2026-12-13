@@ -10,7 +10,7 @@ public sealed class DeactivateMemberHandler(IMemberRepository repository, IUnitO
 	{
 		var member = await repository.GetByIdAsync(command.Id, cancellationToken);
 		if (member is null) return Result.Failure("Member.NotFound", "Member not found.");
-		member.Desativar();
+		member.Deactivate();
 		await unitOfWork.SaveChangesAsync(cancellationToken);
 		return Result.Success();
 	}

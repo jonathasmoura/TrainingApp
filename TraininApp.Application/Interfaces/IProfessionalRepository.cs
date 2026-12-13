@@ -11,6 +11,7 @@ public interface IProfessionalRepository : IRepository<Professional>
 	Task<bool> ExistsByTaxIdAsync(string taxId, Guid? excludeProfessionalId = null, CancellationToken cancellationToken = default);
 	Task<bool> ExistsByLicenseNumberAsync(string licenseNumber, Guid? excludeProfessionalId = null, CancellationToken cancellationToken = default);
 	Task<bool> HasActiveWorkoutPlansAsync(Guid professionalId, CancellationToken cancellationToken = default);
+	Task<Professional?> GetByIdIncludingInactiveAsync(Guid id, CancellationToken cancellationToken = default);
 	void Remove(Professional professional);
 }
 

@@ -8,9 +8,9 @@ public sealed class ActivateProfessionalHandler(IProfessionalRepository reposito
 {
 	public async Task<Result> Handle(ActivateProfessionalCommand command, CancellationToken cancellationToken)
 	{
-		var professional = await repository.GetByIdAsync(command.Id, cancellationToken);
+		var professional = await repository.GetByIdIncludingInactiveAsync(command.Id, cancellationToken);
 		if (professional is null) return Result.Failure("Professional.NotFound", "Professional not found.");
-		professional.Reativar();
+		professional.Reactivate();
 		await unitOfWork.SaveChangesAsync(cancellationToken);
 		return Result.Success();
 	}

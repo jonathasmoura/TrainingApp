@@ -237,7 +237,8 @@ namespace TraininApp.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("Name")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[Active] = 1");
 
                     b.ToTable("Exercises");
                 });
@@ -338,10 +339,12 @@ namespace TraininApp.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("TaxId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[Active] = 1");
 
                     b.HasIndex("UserId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[Active] = 1");
 
                     b.ToTable("Members");
                 });
@@ -382,7 +385,8 @@ namespace TraininApp.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("Name")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[Active] = 1");
 
                     b.ToTable("Plans");
                 });
@@ -435,13 +439,16 @@ namespace TraininApp.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("LicenseNumber")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[Active] = 1");
 
                     b.HasIndex("TaxId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[Active] = 1");
 
                     b.HasIndex("UserId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[Active] = 1");
 
                     b.ToTable("Professionals");
                 });
@@ -820,7 +827,7 @@ namespace TraininApp.Infrastructure.Migrations
                     b.HasOne("TraininApp.Domain.Entities.Enrollment", "Enrollment")
                         .WithMany("Installments")
                         .HasForeignKey("EnrollmentId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Enrollment");
@@ -831,7 +838,7 @@ namespace TraininApp.Infrastructure.Migrations
                     b.HasOne("TraininApp.Infrastructure.Persistence.ApplicationUser", null)
                         .WithOne()
                         .HasForeignKey("TraininApp.Domain.Entities.Member", "UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
@@ -840,7 +847,7 @@ namespace TraininApp.Infrastructure.Migrations
                     b.HasOne("TraininApp.Infrastructure.Persistence.ApplicationUser", null)
                         .WithOne()
                         .HasForeignKey("TraininApp.Domain.Entities.Professional", "UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
@@ -849,7 +856,7 @@ namespace TraininApp.Infrastructure.Migrations
                     b.HasOne("TraininApp.Domain.Entities.WorkoutPlan", null)
                         .WithMany("Items")
                         .HasForeignKey("WorkoutPlanId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

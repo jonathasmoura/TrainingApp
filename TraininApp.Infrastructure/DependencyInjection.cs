@@ -26,9 +26,18 @@ public static class DependencyInjection
 		services.AddScoped<IUnitOfWork, UnitOfWork>();
 		services.AddScoped<DatabaseSeeder>();
 		services.AddScoped<IReadOnlyAcademyContext>(sp => sp.GetRequiredService<AcademyDbContext>());
-		services.AddScoped<IMemberRepository, MemberRepository>(); services.AddScoped<IProfessionalRepository, ProfessionalRepository>(); services.AddScoped<IExerciseRepository, ExerciseRepository>(); services.AddScoped<IPlanRepository, PlanRepository>(); services.AddScoped<IEnrollmentRepository, EnrollmentRepository>(); services.AddScoped<IInstallmentRepository, InstallmentRepository>(); services.AddScoped<IWorkoutPlanRepository, WorkoutPlanRepository>();
-		services.AddScoped<IEnrollmentDomainService, EnrollmentDomainService>(); services.AddScoped<IWorkoutPlanDomainService, WorkoutPlanDomainService>();
-		services.AddSingleton<ITokenBlacklistService, TokenBlacklistService>(); services.AddScoped<IIdempotencyService, IdempotencyService>(); services.AddScoped<IPaymentOutboxWriter, PaymentOutboxWriter>();
+		services.AddScoped<IMemberRepository, MemberRepository>(); 
+		services.AddScoped<IProfessionalRepository, ProfessionalRepository>(); 
+		services.AddScoped<IExerciseRepository, ExerciseRepository>(); 
+		services.AddScoped<IPlanRepository, PlanRepository>(); 
+		services.AddScoped<IEnrollmentRepository, EnrollmentRepository>(); 
+		services.AddScoped<IInstallmentRepository, InstallmentRepository>(); 
+		services.AddScoped<IWorkoutPlanRepository, WorkoutPlanRepository>();
+		services.AddScoped<IEnrollmentDomainService, EnrollmentDomainService>(); 
+		services.AddScoped<IWorkoutPlanDomainService, WorkoutPlanDomainService>();
+		services.AddSingleton<ITokenBlacklistService, TokenBlacklistService>(); 
+		services.AddScoped<IIdempotencyService, IdempotencyService>(); 
+		services.AddScoped<IPaymentOutboxWriter, PaymentOutboxWriter>();
 		services.AddScoped<ITokenService, JwtTokenService>();
 		services.AddScoped<IIdentityService, IdentityService>();
 		services.AddScoped<IResourceOwnershipService, ResourceOwnershipService>();
@@ -38,6 +47,9 @@ public static class DependencyInjection
 		services.AddMediatRLike(application);
 		services.AddValidatorsFromAssembly(application);
 		services.AddScoped<ITimelineService, TimelineService>();
+		services.AddScoped<IResourceOwnershipService, ResourceOwnershipService>();
+		services.AddScoped<ISoftDeleteCascadeService, SoftDeleteCascadeService>();
+
 		return services;
 	}
 	private static IServiceCollection AddMediatRLike(this IServiceCollection services, System.Reflection.Assembly assembly)

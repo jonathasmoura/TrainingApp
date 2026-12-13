@@ -9,6 +9,7 @@ public interface IMemberRepository : IRepository<Member>
 	Task<PagedResult<Member>> ListPagedAsync(int page, int pageSize, bool? active = null, bool? parQSigned = null, string? search = null, CancellationToken cancellationToken = default);
 	Task<bool> ExistsByTaxIdAsync(string taxId, Guid? excludeMemberId = null, CancellationToken cancellationToken = default);
 	Task<bool> HasActiveEnrollmentsOrPendingInstallmentsAsync(Guid memberId, CancellationToken cancellationToken = default);
+	Task<Member?> GetByIdIncludingInactiveAsync(Guid id, CancellationToken cancellationToken = default);
 	void Remove(Member member);
 }
 

@@ -8,9 +8,9 @@ public sealed class ActivatePlanHandler(IPlanRepository repository, IUnitOfWork 
 {
 	public async Task<Result> Handle(ActivatePlanCommand command, CancellationToken cancellationToken)
 	{
-		var plan = await repository.GetByIdAsync(command.Id, cancellationToken);
+		var plan = await repository.GetByIdIncludingInactiveAsync(command.Id, cancellationToken);
 		if (plan is null) return Result.Failure("Plan.NotFound", "Plan not found.");
-		plan.Reativar();
+		plan.Reactivate();
 		await unitOfWork.SaveChangesAsync(cancellationToken);
 		return Result.Success();
 	}

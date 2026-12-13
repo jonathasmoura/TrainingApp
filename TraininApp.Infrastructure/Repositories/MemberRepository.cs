@@ -41,4 +41,8 @@ public sealed class MemberRepository(AcademyDbContext db) : Repository<Member>(d
 	}
 
 	public void Remove(Member member) => db.Members.Remove(member);
+
+	public Task<Member?> GetByIdIncludingInactiveAsync(Guid id, CancellationToken cancellationToken = default) =>
+		db.Members.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
 }

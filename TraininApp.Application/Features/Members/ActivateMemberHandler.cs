@@ -8,9 +8,9 @@ public sealed class ActivateMemberHandler(IMemberRepository repository, IUnitOfW
 {
 	public async Task<Result> Handle(ActivateMemberCommand command, CancellationToken cancellationToken)
 	{
-		var member = await repository.GetByIdAsync(command.Id, cancellationToken);
+		var member = await repository.GetByIdIncludingInactiveAsync(command.Id, cancellationToken);
 		if (member is null) return Result.Failure("Member.NotFound", "Member not found.");
-		member.Reativar();
+		member.Reactivate();
 		await unitOfWork.SaveChangesAsync(cancellationToken);
 		return Result.Success();
 	}

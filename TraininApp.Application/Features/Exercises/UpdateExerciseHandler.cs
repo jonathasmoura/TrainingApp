@@ -9,7 +9,7 @@ public sealed class UpdateExerciseHandler(IExerciseRepository repository, IUnitO
 {
 	public async Task<Result<ExerciseDto>> Handle(UpdateExerciseCommand command, CancellationToken cancellationToken)
 	{
-		var exercise = await repository.GetByIdAsync(command.Id, cancellationToken);
+		var exercise = await repository.GetByIdIncludingInactiveAsync(command.Id, cancellationToken);
 		if (exercise is null) return Result<ExerciseDto>.Failure("Exercise.NotFound", "Exercise not found.");
 		var name = command.Name.Trim();
 		if (await repository.ExistsByNameAsync(name, command.Id, cancellationToken)) return Result<ExerciseDto>.Failure("Exercise.DuplicateName", "An exercise with this name already exists.");
