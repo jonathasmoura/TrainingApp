@@ -49,6 +49,7 @@ public static class DependencyInjection
 		services.AddScoped<ITimelineService, TimelineService>();
 		services.AddScoped<IResourceOwnershipService, ResourceOwnershipService>();
 		services.AddScoped<ISoftDeleteCascadeService, SoftDeleteCascadeService>();
+		services.AddScoped<IAcademyUnitRepository, AcademyUnitRepository>();
 
 		return services;
 	}

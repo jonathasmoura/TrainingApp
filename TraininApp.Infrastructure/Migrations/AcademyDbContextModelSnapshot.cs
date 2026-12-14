@@ -153,6 +153,55 @@ namespace TraininApp.Infrastructure.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("TraininApp.Domain.Entities.AcademyUnit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("Active")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("TaxId")
+                        .IsRequired()
+                        .HasMaxLength(14)
+                        .HasColumnType("nvarchar(14)");
+
+                    b.Property<string>("TimeZoneId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasFilter("[Active] = 1");
+
+                    b.HasIndex("TaxId")
+                        .IsUnique()
+                        .HasFilter("[Active] = 1");
+
+                    b.ToTable("AcademyUnits");
+                });
+
             modelBuilder.Entity("TraininApp.Domain.Entities.Enrollment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -171,6 +220,11 @@ namespace TraininApp.Infrastructure.Migrations
 
                     b.Property<DateOnly>("EndDate")
                         .HasColumnType("date");
+
+                    b.Property<Guid>("HomeUnitId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValue(new Guid("01900000-0000-7000-8000-000000000001"));
 
                     b.Property<Guid>("MemberId")
                         .HasColumnType("uniqueidentifier");
@@ -194,6 +248,12 @@ namespace TraininApp.Infrastructure.Migrations
                         .HasColumnType("datetime2");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("MemberId")
+                        .IsUnique()
+                        .HasFilter("[Status] IN (0, 3) AND [Active] = 1");
+
+                    b.HasIndex("HomeUnitId", "Status", "StartDate");
 
                     b.ToTable("Enrollments");
                 });
@@ -283,12 +343,19 @@ namespace TraininApp.Infrastructure.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
+                    b.Property<Guid>("UnitId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValue(new Guid("01900000-0000-7000-8000-000000000001"));
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
 
                     b.HasKey("Id");
 
                     b.HasIndex("EnrollmentId");
+
+                    b.HasIndex("UnitId", "Status", "DueDate");
 
                     b.ToTable("Installments");
                 });
@@ -317,6 +384,11 @@ namespace TraininApp.Infrastructure.Migrations
                         .HasMaxLength(14)
                         .HasColumnType("nvarchar(14)");
 
+                    b.Property<Guid>("HomeUnitId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValue(new Guid("01900000-0000-7000-8000-000000000001"));
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(150)
@@ -338,6 +410,8 @@ namespace TraininApp.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("HomeUnitId");
+
                     b.HasIndex("TaxId")
                         .IsUnique()
                         .HasFilter("[Active] = 1");
@@ -354,10 +428,19 @@ namespace TraininApp.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("AccessScope")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
                     b.Property<bool>("Active")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
                         .HasDefaultValue(true);
+
+                    b.Property<decimal>("CancellationFeePercentage")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -370,6 +453,9 @@ namespace TraininApp.Infrastructure.Migrations
 
                     b.Property<decimal>("EnrollmentFee")
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("LockInMonths")
+                        .HasColumnType("int");
 
                     b.Property<decimal>("MonthlyBaseAmount")
                         .HasColumnType("decimal(18,2)");
@@ -822,6 +908,15 @@ namespace TraininApp.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("TraininApp.Domain.Entities.Enrollment", b =>
+                {
+                    b.HasOne("TraininApp.Domain.Entities.AcademyUnit", null)
+                        .WithMany()
+                        .HasForeignKey("HomeUnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("TraininApp.Domain.Entities.Installment", b =>
                 {
                     b.HasOne("TraininApp.Domain.Entities.Enrollment", "Enrollment")
@@ -830,11 +925,23 @@ namespace TraininApp.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("TraininApp.Domain.Entities.AcademyUnit", null)
+                        .WithMany()
+                        .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("Enrollment");
                 });
 
             modelBuilder.Entity("TraininApp.Domain.Entities.Member", b =>
                 {
+                    b.HasOne("TraininApp.Domain.Entities.AcademyUnit", null)
+                        .WithMany()
+                        .HasForeignKey("HomeUnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("TraininApp.Infrastructure.Persistence.ApplicationUser", null)
                         .WithOne()
                         .HasForeignKey("TraininApp.Domain.Entities.Member", "UserId")
