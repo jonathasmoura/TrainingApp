@@ -51,6 +51,7 @@ public static class DependencyInjection
 		services.AddScoped<ISoftDeleteCascadeService, SoftDeleteCascadeService>();
 		services.AddScoped<IAcademyUnitRepository, AcademyUnitRepository>();
 
+
 		return services;
 	}
 	private static IServiceCollection AddMediatRLike(this IServiceCollection services, System.Reflection.Assembly assembly)
