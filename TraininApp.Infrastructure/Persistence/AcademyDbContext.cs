@@ -1,17 +1,17 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 using System.Linq.Expressions;
 using TraininApp.Application.Interfaces;
 using TraininApp.Domain.Common;
 using TraininApp.Domain.Entities;
-using TraininApp.Infrastructure.Authentication;
+using TraininApp.Domain.Enums;
 
 namespace TraininApp.Infrastructure.Persistence;
 
 public sealed class AcademyDbContext(DbContextOptions<AcademyDbContext> options) : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>(options), IReadOnlyAcademyContext, IUnitOfWork
 {
+	public DbSet<AcademyUnit> AcademyUnits => Set<AcademyUnit>();
 	public DbSet<Member> Members => Set<Member>();
 	public DbSet<Professional> Professionals => Set<Professional>();
 	public DbSet<Exercise> Exercises => Set<Exercise>();
@@ -24,10 +24,13 @@ public sealed class AcademyDbContext(DbContextOptions<AcademyDbContext> options)
 	public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
 	public DbSet<PaymentOutboxMessage> PaymentOutboxMessages => Set<PaymentOutboxMessage>();
 	public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+
+	IQueryable<AcademyUnit> IReadOnlyAcademyContext.AcademyUnits => AcademyUnits;
 	IQueryable<Member> IReadOnlyAcademyContext.Members => Members;
 	IQueryable<Professional> IReadOnlyAcademyContext.Professionals => Professionals;
 	IQueryable<Exercise> IReadOnlyAcademyContext.Exercises => Exercises;
 	IQueryable<Plan> IReadOnlyAcademyContext.Plans => Plans;
+
 	protected override void OnModelCreating(ModelBuilder b)
 	{
 		base.OnModelCreating(b);
@@ -44,12 +47,22 @@ public sealed class AcademyDbContext(DbContextOptions<AcademyDbContext> options)
 		}
 		foreach (var property in b.Model.GetEntityTypes().SelectMany(e => e.GetProperties()).Where(p => p.ClrType == typeof(decimal))) property.SetColumnType("decimal(18,2)");
 
+		b.Entity<AcademyUnit>().Property(x => x.Code).HasMaxLength(20).IsRequired();
+		b.Entity<AcademyUnit>().Property(x => x.Name).HasMaxLength(150).IsRequired();
+		b.Entity<AcademyUnit>().Property(x => x.TaxId).HasMaxLength(14).IsRequired();
+		b.Entity<AcademyUnit>().Property(x => x.TimeZoneId).HasMaxLength(64).IsRequired();
+		b.Entity<AcademyUnit>().HasIndex(x => x.Code).IsUnique().HasFilter("[Active] = 1");
+		b.Entity<AcademyUnit>().HasIndex(x => x.TaxId).IsUnique().HasFilter("[Active] = 1");
+
 		b.Entity<Member>().HasIndex(x => x.TaxId).IsUnique().HasFilter("[Active] = 1");
 		b.Entity<Member>().HasIndex(x => x.UserId).IsUnique().HasFilter("[Active] = 1");
+		b.Entity<Member>().HasIndex(x => x.HomeUnitId);
+		b.Entity<Member>().Property(x => x.HomeUnitId).HasDefaultValue(AcademyUnit.DefaultHeadquartersId);
 		b.Entity<Member>().Property(x => x.Name).HasMaxLength(150).IsRequired();
 		b.Entity<Member>().Property(x => x.TaxId).HasMaxLength(14).IsRequired();
 		b.Entity<Member>().Property(x => x.GuardianName).HasMaxLength(150);
 		b.Entity<Member>().Property(x => x.GuardianTaxId).HasMaxLength(14);
+		b.Entity<Member>().HasOne<AcademyUnit>().WithMany().HasForeignKey(x => x.HomeUnitId).OnDelete(DeleteBehavior.Restrict);
 
 		b.Entity<Professional>().HasIndex(x => x.TaxId).IsUnique().HasFilter("[Active] = 1");
 		b.Entity<Professional>().HasIndex(x => x.LicenseNumber).IsUnique().HasFilter("[Active] = 1");
@@ -60,6 +73,8 @@ public sealed class AcademyDbContext(DbContextOptions<AcademyDbContext> options)
 		b.Entity<Professional>().Property(x => x.Specialty).HasMaxLength(100).IsRequired();
 
 		b.Entity<Plan>().Property(x => x.Name).HasMaxLength(100).IsRequired();
+		b.Entity<Plan>().Property(x => x.CancellationFeePercentage).HasPrecision(5, 2);
+		b.Entity<Plan>().Property(x => x.AccessScope).HasDefaultValue(EPlanAccessScope.SingleUnit).HasSentinel((EPlanAccessScope)0);
 		b.Entity<Plan>().HasIndex(x => x.Name).IsUnique().HasFilter("[Active] = 1");
 
 		b.Entity<Exercise>().Property(x => x.Name).HasMaxLength(100).IsRequired();
@@ -69,8 +84,25 @@ public sealed class AcademyDbContext(DbContextOptions<AcademyDbContext> options)
 
 		b.Entity<Member>().HasOne<ApplicationUser>().WithOne().HasForeignKey<Member>(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
 		b.Entity<Professional>().HasOne<ApplicationUser>().WithOne().HasForeignKey<Professional>(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
-		b.Entity<Enrollment>().Property(x => x.RowVersion).IsRowVersion(); b.Entity<Installment>().Property(x => x.RowVersion).IsRowVersion();
-		b.Entity<Enrollment>().HasMany(x => x.Installments).WithOne(x => x.Enrollment).HasForeignKey(x => x.EnrollmentId).OnDelete(DeleteBehavior.Restrict);
+
+		b.Entity<Enrollment>(e =>
+		{
+			e.Property(x => x.RowVersion).IsRowVersion();
+			e.Property(x => x.HomeUnitId).HasDefaultValue(AcademyUnit.DefaultHeadquartersId);
+			e.HasOne<AcademyUnit>().WithMany().HasForeignKey(x => x.HomeUnitId).OnDelete(DeleteBehavior.Restrict);
+			e.HasMany(x => x.Installments).WithOne(x => x.Enrollment).HasForeignKey(x => x.EnrollmentId).OnDelete(DeleteBehavior.Restrict);
+			e.HasIndex(x => x.MemberId).IsUnique().HasFilter("[Status] IN (0, 3) AND [Active] = 1");
+			e.HasIndex(x => new { x.HomeUnitId, x.Status, x.StartDate });
+		});
+
+		b.Entity<Installment>(i =>
+		{
+			i.Property(x => x.RowVersion).IsRowVersion();
+			i.Property(x => x.UnitId).HasDefaultValue(AcademyUnit.DefaultHeadquartersId);
+			i.HasOne<AcademyUnit>().WithMany().HasForeignKey(x => x.UnitId).OnDelete(DeleteBehavior.Restrict);
+			i.HasIndex(x => new { x.UnitId, x.Status, x.DueDate });
+		});
+
 		b.Entity<WorkoutPlan>().HasMany(x => x.Items).WithOne().HasForeignKey(x => x.WorkoutPlanId).OnDelete(DeleteBehavior.Restrict);
 
 		b.Entity<TimelineEntry>().ToTable("TimelineEntries");
@@ -98,4 +130,5 @@ public sealed class AcademyDbContext(DbContextOptions<AcademyDbContext> options)
 		b.Entity<RefreshToken>().HasIndex(x => new { x.UserId, x.ExpiresAtUtc });
 		b.Entity<RefreshToken>().HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
 	}
+
 }
