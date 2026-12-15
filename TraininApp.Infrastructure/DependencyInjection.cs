@@ -47,9 +47,9 @@ public static class DependencyInjection
 		services.AddMediatRLike(application);
 		services.AddValidatorsFromAssembly(application);
 		services.AddScoped<ITimelineService, TimelineService>();
-		services.AddScoped<IResourceOwnershipService, ResourceOwnershipService>();
 		services.AddScoped<ISoftDeleteCascadeService, SoftDeleteCascadeService>();
 		services.AddScoped<IAcademyUnitRepository, AcademyUnitRepository>();
+		services.AddSingleton(TimeProvider.System);
 
 
 		return services;

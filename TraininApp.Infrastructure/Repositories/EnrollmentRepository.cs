@@ -36,18 +36,19 @@ public sealed class EnrollmentRepository(AcademyDbContext db) : Repository<Enrol
 				e.EndDate,
 				e.AgreedMonthlyAmount,
 				e.Status,
-				e.Installments
-					.OrderBy(i => i.InstallmentNumber)
-					.Select(i => new InstallmentDto(
-						i.Id,
-						i.UnitId,
-						i.InstallmentNumber,
-						i.DueDate,
-						i.Amount,
-						i.PaymentDate,
-						i.PaymentMethod,
-						i.Status))
-					.ToList()))
+			e.Installments
+				.OrderBy(i => i.InstallmentNumber)
+				.Select(i => new InstallmentDto(
+					i.Id,
+					i.UnitId,
+					i.InstallmentNumber,
+					i.DueDate,
+					i.Amount,
+					i.IsCancellationFee,
+					i.PaymentDate,
+					i.PaymentMethod,
+					i.Status))
+				.ToList()))
 			.SingleOrDefaultAsync(cancellationToken);
 
 	public async Task<PagedResult<EnrollmentSummaryDto>> ListPagedAsync(

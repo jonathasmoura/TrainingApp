@@ -9,12 +9,25 @@ namespace TraininApp.Infrastructure.Services;
 
 public sealed class ResourceOwnershipService(AcademyDbContext db) : IResourceOwnershipService
 {
+	public async Task<Guid?> GetCurrentMemberIdAsync(ClaimsPrincipal principal, CancellationToken cancellationToken = default)
+	{
+		var subject = principal.FindFirstValue(JwtRegisteredClaimNames.Sub) ?? principal.FindFirstValue(ClaimTypes.NameIdentifier);
+		if (!Guid.TryParse(subject, out var userId))
+			return null;
+
+		return await db.Members
+			.AsNoTracking()
+			.Where(member => member.UserId == userId)
+			.Select(member => (Guid?)member.Id)
+			.SingleOrDefaultAsync(cancellationToken);
+	}
+
 	public async Task<bool> CanAccessMemberAsync(Guid memberId, ClaimsPrincipal principal, CancellationToken cancellationToken = default)
 	{
 		if (principal.IsInRole(AppRoles.Admin) || principal.IsInRole(AppRoles.Professional)) return true;
 		if (!principal.IsInRole(AppRoles.Member)) return false;
 
-		var subject = principal.FindFirstValue(JwtRegisteredClaimNames.Sub);
+		var subject = principal.FindFirstValue(JwtRegisteredClaimNames.Sub) ?? principal.FindFirstValue(ClaimTypes.NameIdentifier);
 		return Guid.TryParse(subject, out var userId) &&
 			await db.Members.AnyAsync(member => member.Id == memberId && member.UserId == userId, cancellationToken);
 	}
@@ -45,7 +58,7 @@ public sealed class ResourceOwnershipService(AcademyDbContext db) : IResourceOwn
 		if (principal.IsInRole(AppRoles.Admin) || principal.IsInRole(AppRoles.Member)) return true;
 		if (!principal.IsInRole(AppRoles.Professional)) return false;
 
-		var subject = principal.FindFirstValue(JwtRegisteredClaimNames.Sub);
+		var subject = principal.FindFirstValue(JwtRegisteredClaimNames.Sub) ?? principal.FindFirstValue(ClaimTypes.NameIdentifier);
 		return Guid.TryParse(subject, out var userId) &&
 			await db.Professionals.AnyAsync(professional => professional.Id == professionalId && professional.UserId == userId, cancellationToken);
 	}
@@ -60,7 +73,7 @@ public sealed class ResourceOwnershipService(AcademyDbContext db) : IResourceOwn
 		if (allowProfessional && principal.IsInRole(AppRoles.Professional)) return true;
 		if (!principal.IsInRole(AppRoles.Member)) return false;
 
-		var subject = principal.FindFirstValue(JwtRegisteredClaimNames.Sub);
+		var subject = principal.FindFirstValue(JwtRegisteredClaimNames.Sub) ?? principal.FindFirstValue(ClaimTypes.NameIdentifier);
 		return Guid.TryParse(subject, out var userId) &&
 			await db.Members.AnyAsync(member => member.UserId == userId && memberIds.Contains(member.Id), cancellationToken);
 	}

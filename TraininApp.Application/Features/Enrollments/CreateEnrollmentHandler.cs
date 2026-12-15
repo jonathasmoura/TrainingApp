@@ -5,7 +5,6 @@ using TraininApp.Application.Dtos;
 using TraininApp.Application.Interfaces;
 using TraininApp.Domain.Common;
 using TraininApp.Domain.Interfaces;
-using TraininApp.Domain.Services;
 
 namespace TraininApp.Application.Features.Enrollments;
 
@@ -74,6 +73,7 @@ public sealed class CreateEnrollmentHandler(
 						i.InstallmentNumber,
 						i.DueDate,
 						i.Amount,
+						i.IsCancellationFee,
 						i.PaymentDate,
 						i.PaymentMethod,
 						i.Status))

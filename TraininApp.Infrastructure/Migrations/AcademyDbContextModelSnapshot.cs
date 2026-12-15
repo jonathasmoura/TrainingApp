@@ -221,6 +221,9 @@ namespace TraininApp.Infrastructure.Migrations
                     b.Property<DateOnly>("EndDate")
                         .HasColumnType("date");
 
+                    b.Property<DateOnly?>("FrozenAt")
+                        .HasColumnType("date");
+
                     b.Property<Guid>("HomeUnitId")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier")
@@ -327,6 +330,11 @@ namespace TraininApp.Infrastructure.Migrations
 
                     b.Property<int>("InstallmentNumber")
                         .HasColumnType("int");
+
+                    b.Property<bool>("IsCancellationFee")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
 
                     b.Property<DateTime?>("PaymentDate")
                         .HasColumnType("datetime2");

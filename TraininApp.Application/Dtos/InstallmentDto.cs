@@ -8,6 +8,7 @@ public sealed record InstallmentDto(
 	int InstallmentNumber,
 	DateOnly DueDate,
 	decimal Amount,
+	bool IsCancellationFee,
 	DateTime? PaymentDate,
 	EPaymentMethod? PaymentMethod,
 	EInstallmentStatus Status);

@@ -39,30 +39,72 @@ public sealed class Enrollment : BaseEntity
 	public Guid HomeUnitId { get; private set; }
 	public DateOnly StartDate { get; private set; }
 	public DateOnly EndDate { get; private set; }
+	public DateOnly? FrozenAt { get; private set; }
 	public decimal AgreedMonthlyAmount { get; private set; }
 	public EEnrollmentStatus Status { get; private set; }
 	public byte[] RowVersion { get; private set; } = [];
 	public List<Installment> Installments { get; private set; } = [];
 
-	public void Freeze()
+	public void Freeze(DateOnly frozenAt)
 	{
 		if (Status != EEnrollmentStatus.Active)
 			throw new DomainException("Apenas matrículas com status Ativo podem ser trancadas.");
 
+		if (frozenAt < StartDate)
+			throw new DomainException("Não é possível trancar uma matrícula antes da sua data de início.");
+
+		if (frozenAt > EndDate)
+			throw new DomainException("Não é possível trancar uma matrícula após a data de término.");
+
 		Status = EEnrollmentStatus.Frozen;
+		FrozenAt = frozenAt;
 		UpdatedAt = DateTime.UtcNow;
 	}
 
-	public void Unfreeze()
+	public void Unfreeze(DateOnly todayLocal)
 	{
 		if (Status != EEnrollmentStatus.Frozen)
 			throw new DomainException("Apenas matrículas com status Trancado podem ser destrancadas.");
 
+		if (FrozenAt.HasValue)
+		{
+			var frozenDate = FrozenAt.Value;
+			var frozenDays = Math.Max(0, todayLocal.DayNumber - frozenDate.DayNumber);
+
+			// Destrancamento no mesmo dia (frozenDays == 0) não desloca EndDate nem vencimentos de parcelas.
+			if (frozenDays > 0)
+			{
+				EndDate = EndDate.AddDays(frozenDays);
+
+				foreach (var installment in Installments.Where(i => i.Status == EInstallmentStatus.Pending && i.DueDate >= frozenDate))
+				{
+					installment.PostponeDueDate(frozenDays);
+				}
+			}
+		}
+
+		FrozenAt = null;
 		Status = EEnrollmentStatus.Active;
 		UpdatedAt = DateTime.UtcNow;
 	}
 
-	public void Close() { Status = EEnrollmentStatus.Closed; UpdatedAt = DateTime.UtcNow; }
-	public void Cancel() { Status = EEnrollmentStatus.Canceled; UpdatedAt = DateTime.UtcNow; }
+	public void Close()
+	{
+		if (Status != EEnrollmentStatus.Active)
+			throw new DomainException("Apenas matrículas com status Ativo podem ser encerradas.");
+
+		Status = EEnrollmentStatus.Closed;
+		UpdatedAt = DateTime.UtcNow;
+	}
+
+	public void Cancel()
+	{
+		if (Status is not (EEnrollmentStatus.Active or EEnrollmentStatus.Frozen))
+			throw new DomainException("Apenas matrículas ativas ou trancadas podem ser canceladas.");
+
+		FrozenAt = null;
+		Status = EEnrollmentStatus.Canceled;
+		UpdatedAt = DateTime.UtcNow;
+	}
 }
 

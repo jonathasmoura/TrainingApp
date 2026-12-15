@@ -93,6 +93,7 @@ public sealed class AcademyDbContext(DbContextOptions<AcademyDbContext> options)
 			e.HasMany(x => x.Installments).WithOne(x => x.Enrollment).HasForeignKey(x => x.EnrollmentId).OnDelete(DeleteBehavior.Restrict);
 			e.HasIndex(x => x.MemberId).IsUnique().HasFilter("[Status] IN (0, 3) AND [Active] = 1");
 			e.HasIndex(x => new { x.HomeUnitId, x.Status, x.StartDate });
+			e.Property(x => x.FrozenAt);
 		});
 
 		b.Entity<Installment>(i =>
@@ -101,6 +102,7 @@ public sealed class AcademyDbContext(DbContextOptions<AcademyDbContext> options)
 			i.Property(x => x.UnitId).HasDefaultValue(AcademyUnit.DefaultHeadquartersId);
 			i.HasOne<AcademyUnit>().WithMany().HasForeignKey(x => x.UnitId).OnDelete(DeleteBehavior.Restrict);
 			i.HasIndex(x => new { x.UnitId, x.Status, x.DueDate });
+			i.Property(x => x.IsCancellationFee).HasDefaultValue(false);
 		});
 
 		b.Entity<WorkoutPlan>().HasMany(x => x.Items).WithOne().HasForeignKey(x => x.WorkoutPlanId).OnDelete(DeleteBehavior.Restrict);
@@ -130,5 +132,8 @@ public sealed class AcademyDbContext(DbContextOptions<AcademyDbContext> options)
 		b.Entity<RefreshToken>().HasIndex(x => new { x.UserId, x.ExpiresAtUtc });
 		b.Entity<RefreshToken>().HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
 	}
+
+	public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+		=> DbExceptionTranslator.ExecuteSaveChangesAsync(() => base.SaveChangesAsync(cancellationToken));
 
 }

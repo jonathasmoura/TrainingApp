@@ -12,7 +12,7 @@ public sealed class Installment : BaseEntity
 		int installmentNumber,
 		DateOnly dueDate,
 		decimal amount)
-		: this(enrollmentId, AcademyUnit.DefaultHeadquartersId, installmentNumber, dueDate, amount)
+		: this(enrollmentId, AcademyUnit.DefaultHeadquartersId, installmentNumber, dueDate, amount, isCancellationFee: false)
 	{
 	}
 
@@ -21,14 +21,35 @@ public sealed class Installment : BaseEntity
 		Guid unitId,
 		int installmentNumber,
 		DateOnly dueDate,
-		decimal amount)
+		decimal amount,
+		bool isCancellationFee = false)
 	{
 		EnrollmentId = enrollmentId;
 		UnitId = unitId;
 		InstallmentNumber = installmentNumber;
 		DueDate = dueDate;
 		Amount = amount;
+		IsCancellationFee = isCancellationFee;
 		Status = EInstallmentStatus.Pending;
+	}
+
+	public static Installment CreateCancellationFee(
+		Guid enrollmentId,
+		Guid unitId,
+		int installmentNumber,
+		DateOnly dueDate,
+		decimal amount)
+	{
+		if (amount <= 0m)
+			throw new DomainException("O valor da parcela de multa rescisória deve ser maior que zero.");
+
+		return new Installment(
+			enrollmentId: enrollmentId,
+			unitId: unitId,
+			installmentNumber: installmentNumber,
+			dueDate: dueDate,
+			amount: amount,
+			isCancellationFee: true);
 	}
 
 	public Guid EnrollmentId { get; private set; }
@@ -37,6 +58,7 @@ public sealed class Installment : BaseEntity
 	public int InstallmentNumber { get; private set; }
 	public DateOnly DueDate { get; private set; }
 	public decimal Amount { get; private set; }
+	public bool IsCancellationFee { get; private set; }
 	public DateTime? PaymentDate { get; private set; }
 	public EPaymentMethod? PaymentMethod { get; private set; }
 	public EInstallmentStatus Status { get; private set; }
@@ -62,5 +84,13 @@ public sealed class Installment : BaseEntity
 			UpdatedAt = DateTime.UtcNow;
 		}
 	}
-}
 
+	public void PostponeDueDate(int days)
+	{
+		if (days <= 0 || Status != EInstallmentStatus.Pending)
+			return;
+
+		DueDate = DueDate.AddDays(days);
+		UpdatedAt = DateTime.UtcNow;
+	}
+}

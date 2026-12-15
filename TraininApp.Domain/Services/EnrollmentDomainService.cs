@@ -7,29 +7,6 @@ namespace TraininApp.Domain.Services;
 
 public sealed class EnrollmentDomainService : IEnrollmentDomainService
 {
-	public Enrollment GenerateNewEnrollment(Member member, Plan plan, DateOnly startDate)
-	{
-		if (!member.Active || !plan.Active) throw new DomainException("Member and plan must be active.");
-		var enrollment = new Enrollment(member.Id, plan.Id, startDate, startDate.AddMonths(plan.DurationMonths), plan.MonthlyBaseAmount);
-		for (var i = 1; i <= plan.DurationMonths; i++) enrollment.Installments.Add(new Installment(enrollment.Id, i, startDate.AddMonths(i - 1), plan.MonthlyBaseAmount + (i == 1 ? plan.EnrollmentFee : 0)));
-		return enrollment;
-	}
-
-	public Enrollment SwitchPlan(Enrollment currentEnrollment, Plan newPlan, DateOnly startDate)
-	{
-		currentEnrollment.Close();
-		foreach (var installment in currentEnrollment.Installments.Where(x => x.Status == EInstallmentStatus.Pending)) installment.Cancel();
-		return new Enrollment(currentEnrollment.MemberId, newPlan.Id, startDate, startDate.AddMonths(newPlan.DurationMonths), newPlan.MonthlyBaseAmount);
-	}
-
-	public void CancelEnrollment(Enrollment enrollment)
-	{
-		enrollment.Cancel();
-		foreach (var installment in enrollment.Installments) installment.Cancel();
-	}
-
-	public void SettleInstallment(Installment installment, EPaymentMethod paymentMethod) => installment.Settle(paymentMethod);
-
 	public Enrollment CreateEnrollment(
 		Member member,
 		Plan plan,
@@ -37,6 +14,118 @@ public sealed class EnrollmentDomainService : IEnrollmentDomainService
 		DateOnly startDate,
 		bool hasOngoingEnrollment,
 		DateOnly today)
+	{
+		ValidateEligibility(member, plan, unit, today);
+
+		if (hasOngoingEnrollment)
+			throw new DomainException("O membro já possui uma matrícula ativa ou trancada.");
+
+		return BuildEnrollmentWithInstallments(member.Id, plan, unit.Id, startDate, includeEnrollmentFee: true);
+	}
+
+	public SwitchPlanResult SwitchPlan(
+		Enrollment currentEnrollment,
+		Member member,
+		Plan newPlan,
+		AcademyUnit unit,
+		DateOnly startDate,
+		DateOnly todayLocal,
+		bool waiveEnrollmentFee = true)
+	{
+		if (currentEnrollment.Status != EEnrollmentStatus.Active)
+			throw new DomainException("Apenas matrículas ativas permitem troca de plano.");
+
+		if (currentEnrollment.PlanId == newPlan.Id)
+			throw new DomainException("O novo plano deve ser diferente do plano atual.");
+
+		if (startDate < todayLocal)
+			throw new DomainException("A data de início do novo plano não pode ser anterior à data atual da unidade.");
+
+		ValidateEligibility(member, newPlan, unit, todayLocal);
+
+		currentEnrollment.Close();
+
+		foreach (var installment in currentEnrollment.Installments.Where(i => i.Status == EInstallmentStatus.Pending))
+		{
+			installment.Cancel();
+		}
+
+		var newEnrollment = BuildEnrollmentWithInstallments(
+			member.Id,
+			newPlan,
+			unit.Id,
+			startDate,
+			includeEnrollmentFee: !waiveEnrollmentFee);
+
+		return new SwitchPlanResult(currentEnrollment, newEnrollment);
+	}
+
+	public void FreezeEnrollment(Enrollment enrollment, DateOnly frozenAt)
+		=> enrollment.Freeze(frozenAt);
+
+	public void UnfreezeEnrollment(Enrollment enrollment, DateOnly todayLocal)
+		=> enrollment.Unfreeze(todayLocal);
+
+	public void CancelEnrollment(Enrollment enrollment, Plan plan, DateOnly todayLocal)
+	{
+		if (enrollment.Status is not (EEnrollmentStatus.Active or EEnrollmentStatus.Frozen))
+			throw new DomainException("Apenas matrículas ativas ou trancadas podem ser canceladas.");
+
+		var pendingInstallments = enrollment.Installments
+			.Where(i => i.Status == EInstallmentStatus.Pending)
+			.ToList();
+
+		var cancellationFeeAmount = CalculateCancellationFee(plan, enrollment.StartDate, todayLocal, pendingInstallments);
+
+		foreach (var installment in pendingInstallments)
+		{
+			installment.Cancel();
+		}
+
+		if (cancellationFeeAmount > 0m)
+		{
+			var nextNumber = enrollment.Installments.Count == 0
+				? 1
+				: enrollment.Installments.Max(i => i.InstallmentNumber) + 1;
+
+			enrollment.Installments.Add(Installment.CreateCancellationFee(
+				enrollmentId: enrollment.Id,
+				unitId: enrollment.HomeUnitId,
+				installmentNumber: nextNumber,
+				dueDate: todayLocal,
+				amount: cancellationFeeAmount));
+		}
+
+		enrollment.Cancel();
+	}
+
+	public void SettleInstallment(Installment installment, EPaymentMethod paymentMethod)
+		=> installment.Settle(paymentMethod);
+
+	private static decimal CalculateCancellationFee(
+		Plan plan,
+		DateOnly enrollmentStartDate,
+		DateOnly todayLocal,
+		IReadOnlyCollection<Installment> pendingInstallments)
+	{
+		if (plan.LockInMonths <= 0 || plan.CancellationFeePercentage <= 0m)
+			return 0m;
+
+		var lockInEndDate = enrollmentStartDate.AddMonths(plan.LockInMonths);
+		if (todayLocal >= lockInEndDate)
+			return 0m;
+
+		var remainingBalance = pendingInstallments.Sum(i => i.Amount);
+		if (remainingBalance <= 0m)
+			return 0m;
+
+		return Math.Round(
+			remainingBalance * (plan.CancellationFeePercentage / 100m),
+			2,
+			MidpointRounding.AwayFromZero);
+	}
+
+	private static void ValidateEligibility(Member member, Plan plan, AcademyUnit unit, DateOnly today)
 	{
 		if (!member.Active)
 			throw new DomainException("Não é possível criar matrícula para um membro inativo.");
@@ -47,9 +136,6 @@ public sealed class EnrollmentDomainService : IEnrollmentDomainService
 		if (!unit.Active)
 			throw new DomainException("Não é possível vincular a matrícula a uma unidade inativa.");
 
-		if (hasOngoingEnrollment)
-			throw new DomainException("O membro já possui uma matrícula ativa ou trancada.");
-
 		if (!member.ParQSigned)
 			throw new DomainException("O membro precisa assinar o questionário PAR-Q antes de contratar um plano.");
 
@@ -58,12 +144,20 @@ public sealed class EnrollmentDomainService : IEnrollmentDomainService
 		{
 			throw new DomainException("Membros menores de 18 anos precisam de um responsável legal cadastrado antes da matrícula.");
 		}
+	}
 
+	private static Enrollment BuildEnrollmentWithInstallments(
+		Guid memberId,
+		Plan plan,
+		Guid unitId,
+		DateOnly startDate,
+		bool includeEnrollmentFee)
+	{
 		var endDate = startDate.AddMonths(plan.DurationMonths);
 		var enrollment = new Enrollment(
-			memberId: member.Id,
+			memberId: memberId,
 			planId: plan.Id,
-			homeUnitId: unit.Id,
+			homeUnitId: unitId,
 			startDate: startDate,
 			endDate: endDate,
 			agreedMonthlyAmount: plan.MonthlyBaseAmount);
@@ -71,13 +165,13 @@ public sealed class EnrollmentDomainService : IEnrollmentDomainService
 		for (var number = 1; number <= plan.DurationMonths; number++)
 		{
 			var dueDate = startDate.AddMonths(number - 1);
-			var amount = number == 1
+			var amount = number == 1 && includeEnrollmentFee
 				? plan.MonthlyBaseAmount + plan.EnrollmentFee
 				: plan.MonthlyBaseAmount;
 
 			enrollment.Installments.Add(new Installment(
 				enrollmentId: enrollment.Id,
-				unitId: unit.Id,
+				unitId: unitId,
 				installmentNumber: number,
 				dueDate: dueDate,
 				amount: amount));

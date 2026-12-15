@@ -1,12 +1,9 @@
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using System.Security.Claims;
 using TraininApp.API.Contracts.Common;
 using TraininApp.API.Contracts.Enrollments;
 using TraininApp.Application.Abstractions;
+using TraininApp.Application.Common;
 using TraininApp.Application.Dtos;
 using TraininApp.Application.Features.Enrollments;
 using TraininApp.Application.Interfaces;
@@ -19,7 +16,9 @@ namespace TraininApp.API.Controllers;
 [Route("api/v1/enrollments")]
 [ApiExplorerSettings(GroupName = "enrollments")]
 [Authorize(Policy = AuthorizationPolicies.AuthenticatedUser)]
-public sealed class EnrollmentsController(IDispatcher dispatcher, IResourceOwnershipService ownershipService, IReadOnlyAcademyContext readContext) : ControllerBase
+public sealed class EnrollmentsController(
+	IDispatcher dispatcher,
+	IResourceOwnershipService ownershipService) : ControllerBase
 {
 	[HttpPost]
 	[Authorize(Policy = AuthorizationPolicies.AdminOrMember)]
@@ -69,16 +68,7 @@ public sealed class EnrollmentsController(IDispatcher dispatcher, IResourceOwner
 
 		if (User.IsInRole(AppRoles.Member))
 		{
-			var subClaim = User.FindFirstValue("sub") ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
-			if (!Guid.TryParse(subClaim, out var userId))
-				return Forbid();
-
-			var authenticatedMemberId = await readContext.Members
-				.AsNoTracking()
-				.Where(m => m.UserId == userId)
-				.Select(m => (Guid?)m.Id)
-				.SingleOrDefaultAsync(cancellationToken);
-
+			var authenticatedMemberId = await ownershipService.GetCurrentMemberIdAsync(User, cancellationToken);
 			if (authenticatedMemberId is null)
 				return Forbid();
 
@@ -99,24 +89,68 @@ public sealed class EnrollmentsController(IDispatcher dispatcher, IResourceOwner
 			result.TotalItems));
 	}
 
-	[HttpPut("{id:guid}/switch-plan")]
+	[HttpPost("{id:guid}/switch-plan")]
 	[Authorize(Policy = AuthorizationPolicies.AdminOrMember)]
-	[EndpointSummary("Alterar plano da matrícula")]
-	[EndpointDescription("Altera o plano associado a uma matrícula existente.")]
-	public async Task<IActionResult> SwitchPlan(Guid id, CancellationToken cancellationToken)
+	[EndpointSummary("Trocar plano da matrícula (Upgrade/Downgrade)")]
+	[EndpointDescription("Encerra a matrícula ativa atual, cancela parcelas pendentes futuras e gera uma nova matrícula com o plano escolhido.")]
+	public async Task<IActionResult> SwitchPlan(
+		Guid id,
+		[FromBody] SwitchPlanRequest request,
+		CancellationToken cancellationToken)
 	{
-		if (!await ownershipService.CanAccessEnrollmentAsync(id, User, cancellationToken)) return Forbid();
-		return StatusCode(StatusCodes.Status501NotImplemented);
+		if (!await ownershipService.CanAccessEnrollmentAsync(id, User, cancellationToken))
+			return Forbid();
+
+		var command = new SwitchPlanCommand(id, request.NewPlanId, request.StartDate, request.WaiveEnrollmentFee);
+		var result = await dispatcher.Send(command, cancellationToken);
+
+		if (!result.IsSuccess)
+			return EnrollmentError(result.Error!);
+
+		var response = ToResponse(result.Value!);
+		return CreatedAtAction(nameof(GetById), new { id = response.Id }, response);
 	}
 
-	[HttpDelete("{id:guid}")]
+	[HttpPatch("{id:guid}/freeze")]
+	[Authorize(Policy = AuthorizationPolicies.AdminOrMember)]
+	[EndpointSummary("Trancar matrícula")]
+	[EndpointDescription("Altera o status de uma matrícula ativa para trancada na data local da unidade.")]
+	public async Task<IActionResult> Freeze(Guid id, CancellationToken cancellationToken)
+	{
+		if (!await ownershipService.CanAccessEnrollmentAsync(id, User, cancellationToken))
+			return Forbid();
+
+		var result = await dispatcher.Send(new FreezeEnrollmentCommand(id), cancellationToken);
+		return result.IsSuccess ? Ok(ToResponse(result.Value!)) : EnrollmentError(result.Error!);
+	}
+
+	[HttpPatch("{id:guid}/unfreeze")]
+	[Authorize(Policy = AuthorizationPolicies.AdminOrMember)]
+	[EndpointSummary("Destrancar matrícula")]
+	[EndpointDescription("Reativa uma matrícula trancada e posterga o vencimento das parcelas futuras e a data final pelos dias trancados.")]
+	public async Task<IActionResult> Unfreeze(Guid id, CancellationToken cancellationToken)
+	{
+		if (!await ownershipService.CanAccessEnrollmentAsync(id, User, cancellationToken))
+			return Forbid();
+
+		var result = await dispatcher.Send(new UnfreezeEnrollmentCommand(id), cancellationToken);
+		return result.IsSuccess ? Ok(ToResponse(result.Value!)) : EnrollmentError(result.Error!);
+	}
+
+	[HttpPost("{id:guid}/cancel")]
 	[Authorize(Policy = AuthorizationPolicies.AdminOrMember)]
 	[EndpointSummary("Cancelar matrícula")]
-	[EndpointDescription("Cancela uma matrícula existente de um membro.")]
-	public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
+	[EndpointDescription("Cancela uma matrícula ativa ou trancada, cancela parcelas pendentes e gera multa rescisória caso esteja dentro do período de fidelidade.")]
+	public async Task<IActionResult> Cancel(
+		Guid id,
+		[FromBody] CancelEnrollmentRequest? request,
+		CancellationToken cancellationToken)
 	{
-		if (!await ownershipService.CanAccessEnrollmentAsync(id, User, cancellationToken)) return Forbid();
-		return StatusCode(StatusCodes.Status501NotImplemented);
+		if (!await ownershipService.CanAccessEnrollmentAsync(id, User, cancellationToken))
+			return Forbid();
+
+		var result = await dispatcher.Send(new CancelEnrollmentCommand(id, request?.Reason), cancellationToken);
+		return result.IsSuccess ? Ok(ToResponse(result.Value!)) : EnrollmentError(result.Error!);
 	}
 
 	private static EnrollmentResponse ToResponse(EnrollmentDto dto) => new(
@@ -137,6 +171,7 @@ public sealed class EnrollmentsController(IDispatcher dispatcher, IResourceOwner
 			i.InstallmentNumber,
 			i.DueDate,
 			i.Amount,
+			i.IsCancellationFee,
 			i.PaymentDate,
 			i.PaymentMethod,
 			i.Status)).ToList());
@@ -156,11 +191,11 @@ public sealed class EnrollmentsController(IDispatcher dispatcher, IResourceOwner
 		dto.TotalInstallments,
 		dto.PaidInstallments);
 
-	private IActionResult EnrollmentError(TraininApp.Application.Common.Error error) => error.Code switch
+	private IActionResult EnrollmentError(Error error) => error.Code switch
 	{
 		"Member.NotFound" or "Plan.NotFound" or "AcademyUnit.NotFound" or "Enrollment.NotFound"
 			=> NotFound(new ProblemDetails { Title = error.Code, Detail = error.Message, Status = StatusCodes.Status404NotFound }),
-		"Enrollment.BusinessRuleViolation" or "Enrollment.AlreadyActive"
+		"Enrollment.BusinessRuleViolation" or "Enrollment.AlreadyActive" or "Enrollment.ConcurrencyConflict"
 			=> Conflict(new ProblemDetails { Title = error.Code, Detail = error.Message, Status = StatusCodes.Status409Conflict }),
 		_ => BadRequest(new ProblemDetails { Title = error.Code, Detail = error.Message, Status = StatusCodes.Status400BadRequest })
 	};
