@@ -20,6 +20,4 @@
     <ProjectReference Include="..\TraininApp.Application\TraininApp.Application.csproj" />
     <ProjectReference Include="..\TraininApp.Infrastructure\TraininApp.Infrastructure.csproj" />
   </ItemGroup>
-  <ItemGroup>
-  </ItemGroup>
 </Project>

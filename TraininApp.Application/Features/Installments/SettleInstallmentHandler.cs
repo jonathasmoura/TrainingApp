@@ -3,29 +3,72 @@ using System.Security.Cryptography;
 using System.Text;
 using TraininApp.Application.Abstractions;
 using TraininApp.Application.Common;
+using TraininApp.Application.Dtos;
 using TraininApp.Application.Interfaces;
+using TraininApp.Domain.Common;
 using TraininApp.Domain.Interfaces;
 
 namespace TraininApp.Application.Features.Installments;
 
-public sealed class SettleInstallmentHandler(IInstallmentRepository installments, IEnrollmentDomainService service, ITimelineService timelineService, IPaymentOutboxWriter outbox, IIdempotencyService idempotency) : ICommandHandler<SettleInstallmentCommand, Result>
+public sealed class SettleInstallmentCommandHandler(
+	IInstallmentRepository installmentRepository,
+	IInstallmentReadRepository installmentReadRepository,
+	IEnrollmentDomainService enrollmentDomainService,
+	IIdempotencyService idempotencyService,
+	ITimelineService timelineService,
+	IPaymentOutboxWriter paymentOutboxWriter,
+	TimeProvider timeProvider) : ICommandHandler<SettleInstallmentCommand, Result<InstallmentDetailDto>>
 {
-	public Task<Result> Handle(SettleInstallmentCommand command, CancellationToken cancellationToken)
+	public Task<Result<InstallmentDetailDto>> Handle(
+		SettleInstallmentCommand command,
+		CancellationToken cancellationToken)
 	{
-		var fingerprintSource = $"{command.Id:N}:{((int)command.PaymentMethod).ToString(CultureInfo.InvariantCulture)}";
-		var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(fingerprintSource)));
-		return idempotency.ExecuteAsync(command.IdempotencyKey, fingerprint, ct => SettleAsync(command, ct), cancellationToken);
+		var fingerprint = BuildFingerprint(command);
+
+		return idempotencyService.ExecuteAsync(
+			command.IdempotencyKey.Trim(),
+			fingerprint,
+			async ct =>
+			{
+				var installment = await installmentRepository.GetWithEnrollmentAsync(command.Id, ct);
+				if (installment is null)
+					return Result<InstallmentDetailDto>.Failure("Installment.NotFound", "Parcela não encontrada.");
+
+				var detail = await installmentReadRepository.GetDetailByIdAsync(command.Id, ct);
+				if (detail is null)
+					return Result<InstallmentDetailDto>.Failure("Installment.NotFound", "Parcela não encontrada.");
+
+				var paidAtUtc = timeProvider.GetUtcNow().UtcDateTime;
+
+				try
+				{
+					enrollmentDomainService.SettleInstallment(installment, command.PaymentMethod, paidAtUtc);
+				}
+				catch (DomainException ex)
+				{
+					return Result<InstallmentDetailDto>.Failure("payment_conflict", ex.Message);
+				}
+
+				await timelineService.AddInstallmentPaidAsync(installment.Enrollment.MemberId, installment.Id, ct);
+				paymentOutboxWriter.AddPaymentNotification(installment.Enrollment.MemberId, installment.Id);
+
+				var settledSnapshot = detail with
+				{
+					PaymentDate = paidAtUtc,
+					PaymentMethod = command.PaymentMethod,
+					Status = installment.Status
+				};
+
+				return Result<InstallmentDetailDto>.Success(settledSnapshot);
+			},
+			cancellationToken);
 	}
 
-	private async Task<Result> SettleAsync(SettleInstallmentCommand command, CancellationToken cancellationToken)
+	private static string BuildFingerprint(SettleInstallmentCommand command)
 	{
-		var installment = await installments.GetWithEnrollmentAsync(command.Id, cancellationToken);
-		if (installment is null) return Result.Failure("not_found", "Installment not found.");
-
-		service.SettleInstallment(installment, command.PaymentMethod);
-		await timelineService.AddInstallmentPaidAsync(installment.Enrollment.MemberId, installment.Id, cancellationToken);
-		outbox.AddPaymentNotification(installment.Enrollment.MemberId, installment.Id);
-		return Result.Success();
+		var raw = $"settle:installment={command.Id:D}|method={(int)command.PaymentMethod}";
+		var hash = SHA256.HashData(Encoding.UTF8.GetBytes(raw));
+		return Convert.ToHexString(hash);
 	}
 }
 

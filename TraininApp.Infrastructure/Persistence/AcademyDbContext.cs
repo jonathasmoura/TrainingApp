@@ -118,6 +118,8 @@ public sealed class AcademyDbContext(DbContextOptions<AcademyDbContext> options)
 		b.Entity<IdempotencyRecord>().HasIndex(x => x.Key).IsUnique();
 		b.Entity<IdempotencyRecord>().Property(x => x.Key).HasMaxLength(128).IsRequired();
 		b.Entity<IdempotencyRecord>().Property(x => x.RequestFingerprint).HasMaxLength(64).IsRequired();
+		b.Entity<IdempotencyRecord>().Property(x => x.ResponsePayloadJson);
+		b.Entity<IdempotencyRecord>().Property(x => x.StatusCode).HasDefaultValue(200);
 		b.Entity<IdempotencyRecord>().Property(x => x.CreatedAtUtc).IsRequired();
 		b.Entity<PaymentOutboxMessage>().Property(x => x.CreatedAtUtc).IsRequired();
 		b.Entity<PaymentOutboxMessage>().Property(x => x.LastError).HasMaxLength(256);

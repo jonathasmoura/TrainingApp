@@ -50,6 +50,7 @@ public static class DependencyInjection
 		services.AddScoped<ISoftDeleteCascadeService, SoftDeleteCascadeService>();
 		services.AddScoped<IAcademyUnitRepository, AcademyUnitRepository>();
 		services.AddSingleton(TimeProvider.System);
+		services.AddScoped<IInstallmentReadRepository, InstallmentReadRepository>();
 
 
 		return services;
