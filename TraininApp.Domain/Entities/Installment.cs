@@ -3,6 +3,7 @@ using TraininApp.Domain.Enums;
 
 namespace TraininApp.Domain.Entities;
 
+
 public sealed class Installment : BaseEntity
 {
 	private Installment() { }
@@ -65,15 +66,24 @@ public sealed class Installment : BaseEntity
 	public byte[] RowVersion { get; private set; } = [];
 
 	public void Settle(EPaymentMethod paymentMethod)
+		=> Settle(paymentMethod, DateTime.UtcNow);
+
+	public void Settle(EPaymentMethod paymentMethod, DateTime paidAtUtc)
 	{
 		if (Status is EInstallmentStatus.Paid or EInstallmentStatus.Canceled)
-			throw new DomainException("Não é possível liquidar esta parcela.");
+			throw new DomainException("Apenas parcelas pendentes podem ser liquidadas.");
 
-		var now = DateTime.UtcNow;
+		if (Enrollment is not null &&
+			Enrollment.Status is EEnrollmentStatus.Canceled or EEnrollmentStatus.Closed &&
+			!IsCancellationFee)
+		{
+			throw new DomainException("Não é possível liquidar parcelas comuns de uma matrícula encerrada ou cancelada.");
+		}
+
 		Status = EInstallmentStatus.Paid;
 		PaymentMethod = paymentMethod;
-		PaymentDate = now;
-		UpdatedAt = now;
+		PaymentDate = paidAtUtc;
+		UpdatedAt = paidAtUtc;
 	}
 
 	public void Cancel()

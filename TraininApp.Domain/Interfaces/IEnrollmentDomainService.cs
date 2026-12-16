@@ -12,4 +12,6 @@ public interface IEnrollmentDomainService
 	void UnfreezeEnrollment(Enrollment enrollment, DateOnly todayLocal);
 	void CancelEnrollment(Enrollment enrollment, Plan plan, DateOnly todayLocal);
 	void SettleInstallment(Installment installment, EPaymentMethod paymentMethod);
+	void SettleInstallment(Installment installment, EPaymentMethod paymentMethod, DateTime paidAtUtc);
+
 }

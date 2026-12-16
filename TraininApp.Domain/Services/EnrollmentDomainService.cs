@@ -100,7 +100,10 @@ public sealed class EnrollmentDomainService : IEnrollmentDomainService
 	}
 
 	public void SettleInstallment(Installment installment, EPaymentMethod paymentMethod)
-		=> installment.Settle(paymentMethod);
+		=> installment.Settle(paymentMethod, DateTime.UtcNow);
+
+	public void SettleInstallment(Installment installment, EPaymentMethod paymentMethod, DateTime paidAtUtc)
+		=> installment.Settle(paymentMethod, paidAtUtc);
 
 	private static decimal CalculateCancellationFee(
 		Plan plan,
