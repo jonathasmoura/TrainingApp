@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using TraininApp.Application.Exceptions;
 
@@ -6,6 +7,9 @@ namespace TraininApp.Infrastructure.Persistence;
 
 internal static class DbExceptionTranslator
 {
+	private const int SqlServerUniqueIndexViolation = 2601;
+	private const int SqlServerUniqueConstraintViolation = 2627;
+
 	public static async Task<int> ExecuteSaveChangesAsync(Func<Task<int>> saveChangesOperation)
 	{
 		try
@@ -29,24 +33,71 @@ internal static class DbExceptionTranslator
 
 	private static bool IsUniqueConstraintViolation(DbUpdateException ex, out string? constraintName)
 	{
-		constraintName = null;
-		var message = ex.InnerException?.Message ?? ex.Message;
+		constraintName = ExtractKnownConstraintName(ex);
 
-		if (message.Contains("IX_Enrollments_MemberId", StringComparison.OrdinalIgnoreCase))
+		if (TryFindSqlException(ex, out var sqlException))
 		{
-			constraintName = "IX_Enrollments_MemberId";
-			return true;
+			return sqlException.Number is SqlServerUniqueIndexViolation or SqlServerUniqueConstraintViolation;
 		}
 
-		if (message.Contains("2601", StringComparison.Ordinal) ||
-			message.Contains("2627", StringComparison.Ordinal) ||
-			message.Contains("23505", StringComparison.Ordinal) ||
-			message.Contains("UNIQUE constraint failed", StringComparison.OrdinalIgnoreCase))
+		var message = GetFullExceptionMessage(ex);
+		return message.Contains("UNIQUE constraint failed", StringComparison.OrdinalIgnoreCase)
+			|| message.Contains("23505", StringComparison.Ordinal);
+	}
+
+	private static string? ExtractKnownConstraintName(DbUpdateException ex)
+	{
+		var message = GetFullExceptionMessage(ex);
+
+		foreach (var known in DbUniqueConstraintNames.KnownConstraints)
 		{
-			return true;
+			if (message.Contains(known, StringComparison.OrdinalIgnoreCase))
+				return known;
 		}
 
+		if (message.Contains("UNIQUE constraint failed: IdempotencyRecords.Key", StringComparison.OrdinalIgnoreCase))
+			return DbUniqueConstraintNames.IdempotencyRecordsKey;
+
+		if (message.Contains("UNIQUE constraint failed: Enrollments.MemberId", StringComparison.OrdinalIgnoreCase))
+			return DbUniqueConstraintNames.EnrollmentsMemberId;
+
+		if (message.Contains("UNIQUE constraint failed: Members.TaxId", StringComparison.OrdinalIgnoreCase))
+			return DbUniqueConstraintNames.MembersTaxId;
+
+		if (message.Contains("UNIQUE constraint failed: AcademyUnits.Code", StringComparison.OrdinalIgnoreCase))
+			return DbUniqueConstraintNames.AcademyUnitsCode;
+
+		return null;
+	}
+
+	private static bool TryFindSqlException(Exception ex, out SqlException sqlException)
+	{
+		var current = ex.InnerException;
+		while (current is not null)
+		{
+			if (current is SqlException sqlEx)
+			{
+				sqlException = sqlEx;
+				return true;
+			}
+			current = current.InnerException;
+		}
+
+		sqlException = null!;
 		return false;
+	}
+
+	private static string GetFullExceptionMessage(Exception ex)
+	{
+		var current = ex;
+		var messages = new List<string>();
+		while (current is not null)
+		{
+			if (!string.IsNullOrWhiteSpace(current.Message))
+				messages.Add(current.Message);
+			current = current.InnerException;
+		}
+		return string.Join(" | ", messages);
 	}
 }
 

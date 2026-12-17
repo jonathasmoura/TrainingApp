@@ -1,7 +1,6 @@
 using Microsoft.OpenApi;
 using Microsoft.AspNetCore.Mvc;
 using FluentValidation;
-using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
 using System.Reflection;
 using TraininApp.API.Extensions;

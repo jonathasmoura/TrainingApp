@@ -10,7 +10,7 @@ using TraininApp.Domain.Interfaces;
 
 namespace TraininApp.Application.Features.Installments;
 
-public sealed class SettleInstallmentCommandHandler(
+public sealed class SettleInstallmentHandler(
 	IInstallmentRepository installmentRepository,
 	IInstallmentReadRepository installmentReadRepository,
 	IEnrollmentDomainService enrollmentDomainService,
