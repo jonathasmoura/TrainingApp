@@ -9,6 +9,7 @@ internal static class DbExceptionTranslator
 {
 	private const int SqlServerUniqueIndexViolation = 2601;
 	private const int SqlServerUniqueConstraintViolation = 2627;
+	private const int SqlServerDeadlockVictim = 1205;
 
 	public static async Task<int> ExecuteSaveChangesAsync(Func<Task<int>> saveChangesOperation)
 	{
@@ -27,6 +28,12 @@ internal static class DbExceptionTranslator
 			throw new UniqueConstraintViolationException(
 				"Violação de unicidade ao persistir os dados.",
 				constraintName,
+				ex);
+		}
+		catch (Exception ex) when (TryFindSqlException(ex, out var sqlEx) && sqlEx.Number == SqlServerDeadlockVictim)
+		{
+			throw new ConcurrencyConflictException(
+				"Conflito de concorrência (deadlock) ao persistir os dados. Tente novamente.",
 				ex);
 		}
 	}

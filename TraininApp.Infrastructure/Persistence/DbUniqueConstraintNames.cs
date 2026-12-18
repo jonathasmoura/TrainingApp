@@ -14,6 +14,8 @@ public static class DbUniqueConstraintNames
 	public const string PlansName = "IX_Plans_Name";
 	public const string ExercisesName = "IX_Exercises_Name";
 	public const string RefreshTokensTokenHash = "IX_RefreshTokens_TokenHash";
+	public const string WorkoutPlansMemberIdActive = "IX_WorkoutPlans_MemberId_Active";
+	public const string WorkoutPlansMemberIdVersion = "IX_WorkoutPlans_MemberId_Version";
 
 	public static readonly IReadOnlyList<string> KnownConstraints =
 	[
@@ -28,6 +30,8 @@ public static class DbUniqueConstraintNames
 		AcademyUnitsTaxId,
 		PlansName,
 		ExercisesName,
-		RefreshTokensTokenHash
+		RefreshTokensTokenHash,
+		WorkoutPlansMemberIdActive,
+		WorkoutPlansMemberIdVersion
 	];
 }

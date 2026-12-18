@@ -4,7 +4,7 @@ using TraininApp.Domain.Enums;
 
 namespace TraininApp.Application.Features.Professionals;
 
-public sealed class CreateProfessionalCommandValidator : AbstractValidator<CreateProfessionalCommand>
+public sealed class CreateProfessionalCommandValidator : AbstractValidator<WorkoutItemCommand>
 {
 	public CreateProfessionalCommandValidator()
 	{

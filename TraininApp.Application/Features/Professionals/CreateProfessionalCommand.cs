@@ -4,4 +4,4 @@ using TraininApp.Application.Dtos;
 
 namespace TraininApp.Application.Features.Professionals;
 
-public sealed record CreateProfessionalCommand(string UserName, string Email, string MobilePhone, string Password, string Name, string TaxId, string LicenseNumber, DateOnly LicenseExpirationDate, string Specialty) : ICommand<Result<ProfessionalDto>>;
+public sealed record WorkoutItemCommand(string UserName, string Email, string MobilePhone, string Password, string Name, string TaxId, string LicenseNumber, DateOnly LicenseExpirationDate, string Specialty) : ICommand<Result<ProfessionalDto>>;

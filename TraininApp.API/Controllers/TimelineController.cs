@@ -56,8 +56,8 @@ public sealed class TimelineController(ITimelineService timelineService, IResour
 		return Ok(ToResponse(items));
 	}
 
-	private static TimelineResponse ToResponse(PagedResult<TimelineEntryDto> result) =>
-		new(result.Items.Select(item => new TimelineEntryResponse(
+	private static WorkoutItemRequest ToResponse(PagedResult<TimelineEntryDto> result) =>
+		new(result.Items.Select(item => new CreateWorkoutPlanRequest(
 			item.Id,
 			item.MemberId,
 			item.ProfessionalId,

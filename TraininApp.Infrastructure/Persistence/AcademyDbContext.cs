@@ -30,6 +30,9 @@ public sealed class AcademyDbContext(DbContextOptions<AcademyDbContext> options)
 	IQueryable<Professional> IReadOnlyAcademyContext.Professionals => Professionals;
 	IQueryable<Exercise> IReadOnlyAcademyContext.Exercises => Exercises;
 	IQueryable<Plan> IReadOnlyAcademyContext.Plans => Plans;
+	IQueryable<Enrollment> IReadOnlyAcademyContext.Enrollments => Enrollments;
+	IQueryable<WorkoutPlan> IReadOnlyAcademyContext.WorkoutPlans => WorkoutPlans;
+	IQueryable<WorkoutItem> IReadOnlyAcademyContext.WorkoutItems => WorkoutItems;
 
 	protected override void OnModelCreating(ModelBuilder b)
 	{
@@ -105,7 +108,39 @@ public sealed class AcademyDbContext(DbContextOptions<AcademyDbContext> options)
 			i.Property(x => x.IsCancellationFee).HasDefaultValue(false);
 		});
 
-		b.Entity<WorkoutPlan>().HasMany(x => x.Items).WithOne().HasForeignKey(x => x.WorkoutPlanId).OnDelete(DeleteBehavior.Restrict);
+		b.Entity<WorkoutPlan>(wp =>
+		{
+			wp.Property(x => x.Goal).HasMaxLength(200).IsRequired();
+			wp.Property(x => x.Notes).HasMaxLength(1000);
+			wp.Property(x => x.Version).IsRequired();
+			wp.Property(x => x.Status).IsRequired();
+			wp.Property(x => x.ClosedAt);
+			wp.Property(x => x.RowVersion).IsRowVersion();
+			wp.HasIndex(x => x.MemberId)
+				.HasDatabaseName(DbUniqueConstraintNames.WorkoutPlansMemberIdActive)
+				.IsUnique()
+				.HasFilter("[Status] = 0 AND [Active] = 1");
+			wp.HasIndex(x => new { x.MemberId, x.Version })
+				.HasDatabaseName(DbUniqueConstraintNames.WorkoutPlansMemberIdVersion)
+				.IsUnique()
+				.HasFilter("[Active] = 1");
+			wp.HasOne<Member>().WithMany().HasForeignKey(x => x.MemberId).OnDelete(DeleteBehavior.Restrict);
+			wp.HasOne<Professional>().WithMany().HasForeignKey(x => x.ProfessionalId).OnDelete(DeleteBehavior.Restrict);
+			wp.HasMany(x => x.Items).WithOne().HasForeignKey(x => x.WorkoutPlanId).OnDelete(DeleteBehavior.Restrict);
+		});
+
+		b.Entity<WorkoutItem>(wi =>
+		{
+			wi.Property(x => x.Split).HasMaxLength(30).IsRequired();
+			wi.Property(x => x.Order).IsRequired();
+			wi.Property(x => x.Sets).IsRequired();
+			wi.Property(x => x.Repetitions).IsRequired();
+			wi.Property(x => x.Weight).HasPrecision(10, 2);
+			wi.Property(x => x.RestSeconds).IsRequired();
+			wi.Property(x => x.Notes).HasMaxLength(300);
+			wi.HasIndex(x => new { x.WorkoutPlanId, x.Split, x.Order });
+			wi.HasOne(x => x.Exercise).WithMany().HasForeignKey(x => x.ExerciseId).OnDelete(DeleteBehavior.Restrict);
+		});
 
 		b.Entity<TimelineEntry>().ToTable("TimelineEntries");
 		b.Entity<TimelineEntry>().HasKey(x => x.Id);
