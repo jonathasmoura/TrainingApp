@@ -209,9 +209,39 @@ app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
 		});
 		return;
 	}
+
+	if (exception is TraininApp.Application.Exceptions.ConcurrencyConflictException)
+	{
+		context.Response.StatusCode = StatusCodes.Status409Conflict;
+		context.Response.ContentType = "application/problem+json";
+		await context.Response.WriteAsJsonAsync(new ProblemDetails
+		{
+			Status = StatusCodes.Status409Conflict,
+			Title = "concurrency_conflict",
+			Detail = "O registro foi modificado por outra operação simultânea. Atualize os dados e tente novamente.",
+			Instance = context.Request.Path
+		});
+		return;
+	}
+
+	if (exception is TraininApp.Application.Exceptions.UniqueConstraintViolationException)
+	{
+		context.Response.StatusCode = StatusCodes.Status409Conflict;
+		context.Response.ContentType = "application/problem+json";
+		await context.Response.WriteAsJsonAsync(new ProblemDetails
+		{
+			Status = StatusCodes.Status409Conflict,
+			Title = "unique_constraint_conflict",
+			Detail = "Já existe um registro ativo conflitante com os dados informados.",
+			Instance = context.Request.Path
+		});
+		return;
+	}
+
 	context.Response.StatusCode = StatusCodes.Status500InternalServerError;
-	await context.Response.WriteAsJsonAsync(new ProblemDetails { Status = context.Response.StatusCode, Title = "Ocorreu um erro interno." });
+	await context.Response.WriteAsJsonAsync(new ProblemDetails { Status = StatusCodes.Status500InternalServerError, Title = "Ocorreu um erro interno." });
 }));
+
 app.UseStatusCodePages();
 
 await using (var scope = app.Services.CreateAsyncScope())

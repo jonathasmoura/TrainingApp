@@ -41,7 +41,7 @@ public sealed class ProfessionalsController(IDispatcher dispatcher) : Controller
 	[EndpointSummary("Criar profissional")]
 	public async Task<IActionResult> Create(CreateProfessionalRequest request, CancellationToken cancellationToken)
 	{
-		var result = await dispatcher.Send(new CreateProfessionalCommand(request.UserName, request.Email, request.MobilePhone, request.Password, request.Name, request.TaxId, request.LicenseNumber, request.LicenseExpirationDate, request.Specialty), cancellationToken);
+		var result = await dispatcher.Send(new WorkoutItemCommand(request.UserName, request.Email, request.MobilePhone, request.Password, request.Name, request.TaxId, request.LicenseNumber, request.LicenseExpirationDate, request.Specialty), cancellationToken);
 		return result.IsSuccess ? Ok(ToResponse(result.Value!)) : ProfessionalError(result.Error!);
 	}
 

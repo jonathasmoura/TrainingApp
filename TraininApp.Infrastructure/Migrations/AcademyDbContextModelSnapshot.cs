@@ -608,6 +608,13 @@ namespace TraininApp.Infrastructure.Migrations
                     b.Property<Guid>("ExerciseId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("Notes")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("int");
+
                     b.Property<int>("Repetitions")
                         .HasColumnType("int");
 
@@ -619,17 +626,24 @@ namespace TraininApp.Infrastructure.Migrations
 
                     b.Property<string>("Split")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<decimal?>("Weight")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
 
                     b.Property<Guid>("WorkoutPlanId")
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("WorkoutPlanId");
+                    b.HasIndex("ExerciseId");
+
+                    b.HasIndex("WorkoutPlanId", "Split", "Order");
 
                     b.ToTable("WorkoutItems");
                 });
@@ -644,6 +658,9 @@ namespace TraininApp.Infrastructure.Migrations
                         .HasColumnType("bit")
                         .HasDefaultValue(true);
 
+                    b.Property<DateTime?>("ClosedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -652,21 +669,50 @@ namespace TraininApp.Infrastructure.Migrations
 
                     b.Property<string>("Goal")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<Guid>("MemberId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
                     b.Property<Guid>("ProfessionalId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.Property<DateOnly>("StartDate")
                         .HasColumnType("date");
 
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<int>("Version")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("MemberId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_WorkoutPlans_MemberId_Active")
+                        .HasFilter("[Status] = 0 AND [Active] = 1");
+
+                    b.HasIndex("ProfessionalId");
+
+                    b.HasIndex("MemberId", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("IX_WorkoutPlans_MemberId_Version")
+                        .HasFilter("[Active] = 1");
 
                     b.ToTable("WorkoutPlans");
                 });
@@ -976,9 +1022,32 @@ namespace TraininApp.Infrastructure.Migrations
 
             modelBuilder.Entity("TraininApp.Domain.Entities.WorkoutItem", b =>
                 {
+                    b.HasOne("TraininApp.Domain.Entities.Exercise", "Exercise")
+                        .WithMany()
+                        .HasForeignKey("ExerciseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("TraininApp.Domain.Entities.WorkoutPlan", null)
                         .WithMany("Items")
                         .HasForeignKey("WorkoutPlanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Exercise");
+                });
+
+            modelBuilder.Entity("TraininApp.Domain.Entities.WorkoutPlan", b =>
+                {
+                    b.HasOne("TraininApp.Domain.Entities.Member", null)
+                        .WithMany()
+                        .HasForeignKey("MemberId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TraininApp.Domain.Entities.Professional", null)
+                        .WithMany()
+                        .HasForeignKey("ProfessionalId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

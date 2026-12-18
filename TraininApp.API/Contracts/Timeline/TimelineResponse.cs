@@ -1,7 +1,7 @@
 namespace TraininApp.API.Contracts.Timeline;
 
-public sealed record TimelineResponse(
-	IReadOnlyList<TimelineEntryResponse> Items,
+public sealed record WorkoutItemRequest(
+	IReadOnlyList<CreateWorkoutPlanRequest> Items,
 	int Page,
 	int PageSize,
 	int TotalItems,

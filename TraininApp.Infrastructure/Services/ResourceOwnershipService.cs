@@ -77,4 +77,17 @@ public sealed class ResourceOwnershipService(AcademyDbContext db) : IResourceOwn
 		return Guid.TryParse(subject, out var userId) &&
 			await db.Members.AnyAsync(member => member.UserId == userId && memberIds.Contains(member.Id), cancellationToken);
 	}
+
+	public async Task<Guid?> GetCurrentProfessionalIdAsync(ClaimsPrincipal principal, CancellationToken cancellationToken = default)
+	{
+		var subject = principal.FindFirstValue(JwtRegisteredClaimNames.Sub) ?? principal.FindFirstValue(ClaimTypes.NameIdentifier);
+		if (!Guid.TryParse(subject, out var userId))
+			return null;
+
+		return await db.Professionals
+			.AsNoTracking()
+			.Where(professional => professional.UserId == userId)
+			.Select(professional => (Guid?)professional.Id)
+			.SingleOrDefaultAsync(cancellationToken);
+	}
 }

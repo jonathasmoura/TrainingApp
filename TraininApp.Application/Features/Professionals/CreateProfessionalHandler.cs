@@ -7,9 +7,9 @@ using TraininApp.Domain.Entities;
 
 namespace TraininApp.Application.Features.Professionals;
 
-public sealed class CreateProfessionalHandler(IProfessionalRepository repository, IIdentityService identityService) : ICommandHandler<CreateProfessionalCommand, Result<ProfessionalDto>>
+public sealed class CreateProfessionalHandler(IProfessionalRepository repository, IIdentityService identityService) : ICommandHandler<WorkoutItemCommand, Result<ProfessionalDto>>
 {
-	public async Task<Result<ProfessionalDto>> Handle(CreateProfessionalCommand command, CancellationToken cancellationToken)
+	public async Task<Result<ProfessionalDto>> Handle(WorkoutItemCommand command, CancellationToken cancellationToken)
 	{
 		var taxId = NormalizeTaxId(command.TaxId);
 		var licenseNumber = command.LicenseNumber.Trim();
