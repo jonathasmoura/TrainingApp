@@ -90,4 +90,7 @@ public sealed class TimelineService(AcademyDbContext dbContext) : ITimelineServi
 		if (!string.IsNullOrWhiteSpace(eventType)) query = query.Where(item => item.EventType == eventType);
 		return query;
 	}
+
+	public Task AddUnitCheckInRegisteredAsync(Guid memberId, Guid unitId, Guid checkInId, CancellationToken cancellationToken) =>
+		AddAsync(new TimelineEntry(memberId, null, "UnitCheckInRegistered", "Check-in realizado", "O membro realizou check-in na unidade.", DateTime.UtcNow, checkInId, "UnitCheckIn"), cancellationToken);
 }
