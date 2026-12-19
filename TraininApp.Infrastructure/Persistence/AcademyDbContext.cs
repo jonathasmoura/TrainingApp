@@ -24,6 +24,7 @@ public sealed class AcademyDbContext(DbContextOptions<AcademyDbContext> options)
 	public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
 	public DbSet<PaymentOutboxMessage> PaymentOutboxMessages => Set<PaymentOutboxMessage>();
 	public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+	public DbSet<UnitCheckIn> UnitCheckIns => Set<UnitCheckIn>();
 
 	IQueryable<AcademyUnit> IReadOnlyAcademyContext.AcademyUnits => AcademyUnits;
 	IQueryable<Member> IReadOnlyAcademyContext.Members => Members;
@@ -142,6 +143,25 @@ public sealed class AcademyDbContext(DbContextOptions<AcademyDbContext> options)
 			wi.HasOne(x => x.Exercise).WithMany().HasForeignKey(x => x.ExerciseId).OnDelete(DeleteBehavior.Restrict);
 		});
 
+		b.Entity<UnitCheckIn>(ci =>
+		{
+			ci.ToTable("UnitCheckIns");
+			ci.HasKey(x => x.Id);
+			ci.Property(x => x.UnitId).IsRequired();
+			ci.Property(x => x.MemberId).IsRequired();
+			ci.Property(x => x.EnrollmentId).IsRequired();
+			ci.Property(x => x.LocalDate).IsRequired();
+			ci.Property(x => x.CheckedInAtUtc).IsRequired();
+			ci.HasIndex(x => new { x.UnitId, x.MemberId, x.LocalDate })
+				.HasDatabaseName(DbUniqueConstraintNames.UnitCheckInsUnitIdMemberIdLocalDate)
+				.IsUnique();
+			ci.HasIndex(x => new { x.UnitId, x.CheckedInAtUtc, x.Id });
+			ci.HasIndex(x => new { x.MemberId, x.CheckedInAtUtc });
+			ci.HasOne<AcademyUnit>().WithMany().HasForeignKey(x => x.UnitId).OnDelete(DeleteBehavior.Restrict);
+			ci.HasOne<Member>().WithMany().HasForeignKey(x => x.MemberId).OnDelete(DeleteBehavior.Restrict);
+			ci.HasOne<Enrollment>().WithMany().HasForeignKey(x => x.EnrollmentId).OnDelete(DeleteBehavior.Restrict);
+		});
+
 		b.Entity<TimelineEntry>().ToTable("TimelineEntries");
 		b.Entity<TimelineEntry>().HasKey(x => x.Id);
 		b.Entity<TimelineEntry>().Property(x => x.EventType).IsRequired().HasMaxLength(100);
@@ -168,6 +188,7 @@ public sealed class AcademyDbContext(DbContextOptions<AcademyDbContext> options)
 		b.Entity<RefreshToken>().HasIndex(x => x.TokenHash).IsUnique();
 		b.Entity<RefreshToken>().HasIndex(x => new { x.UserId, x.ExpiresAtUtc });
 		b.Entity<RefreshToken>().HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+
 	}
 
 	public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)

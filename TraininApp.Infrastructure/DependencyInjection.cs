@@ -51,7 +51,10 @@ public static class DependencyInjection
 		services.AddScoped<IAcademyUnitRepository, AcademyUnitRepository>();
 		services.AddSingleton(TimeProvider.System);
 		services.AddScoped<IInstallmentReadRepository, InstallmentReadRepository>();
-
+		services.AddScoped<IAccessControlDomainService, AccessControlDomainService>();
+		services.AddScoped<IUnitCheckInRepository, UnitCheckInRepository>();
+		services.AddScoped<IUnitCheckInReadRepository, UnitCheckInReadRepository>();
+		
 
 		return services;
 	}

@@ -592,6 +592,55 @@ namespace TraininApp.Infrastructure.Migrations
                     b.ToTable("TimelineEntries", (string)null);
                 });
 
+            modelBuilder.Entity("TraininApp.Domain.Entities.UnitCheckIn", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("Active")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<Guid?>("AuthorizedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CheckedInAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("EnrollmentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("LocalDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("MemberId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("UnitId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EnrollmentId");
+
+                    b.HasIndex("MemberId", "CheckedInAtUtc");
+
+                    b.HasIndex("UnitId", "CheckedInAtUtc", "Id");
+
+                    b.HasIndex("UnitId", "MemberId", "LocalDate")
+                        .IsUnique()
+                        .HasDatabaseName("IX_UnitCheckIns_UnitId_MemberId_LocalDate");
+
+                    b.ToTable("UnitCheckIns", (string)null);
+                });
+
             modelBuilder.Entity("TraininApp.Domain.Entities.WorkoutItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1016,6 +1065,27 @@ namespace TraininApp.Infrastructure.Migrations
                     b.HasOne("TraininApp.Infrastructure.Persistence.ApplicationUser", null)
                         .WithOne()
                         .HasForeignKey("TraininApp.Domain.Entities.Professional", "UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TraininApp.Domain.Entities.UnitCheckIn", b =>
+                {
+                    b.HasOne("TraininApp.Domain.Entities.Enrollment", null)
+                        .WithMany()
+                        .HasForeignKey("EnrollmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TraininApp.Domain.Entities.Member", null)
+                        .WithMany()
+                        .HasForeignKey("MemberId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TraininApp.Domain.Entities.AcademyUnit", null)
+                        .WithMany()
+                        .HasForeignKey("UnitId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

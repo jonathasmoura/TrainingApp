@@ -10,6 +10,7 @@ public interface IEnrollmentRepository : IRepository<Enrollment>
 	Task<Enrollment?> GetWithInstallmentsAsync(Guid id, CancellationToken cancellationToken = default);
 	Task<bool> HasOngoingEnrollmentAsync(Guid memberId, CancellationToken cancellationToken = default);
 	Task<EnrollmentDto?> GetDetailsByIdAsync(Guid id, CancellationToken cancellationToken = default);
+	Task<Enrollment?> GetActiveWithInstallmentsByMemberIdAsync(Guid memberId, CancellationToken cancellationToken = default);
 	Task<PagedResult<EnrollmentSummaryDto>> ListPagedAsync(
 		int page,
 		int pageSize,

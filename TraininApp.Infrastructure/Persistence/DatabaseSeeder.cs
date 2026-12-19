@@ -15,8 +15,10 @@ public sealed class DatabaseSeeder(
 {
 	public async Task SeedAsync(CancellationToken cancellationToken = default)
 	{
-		if (db.Database.ProviderName != "Microsoft.EntityFrameworkCore.InMemory")
+		if (db.Database.IsSqlServer())
 			await db.Database.MigrateAsync(cancellationToken);
+		else if (db.Database.IsRelational())
+			await db.Database.EnsureCreatedAsync(cancellationToken);
 
 		await SeedRolesAsync(cancellationToken);
 		await SeedAdminAsync(cancellationToken);

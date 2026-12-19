@@ -95,4 +95,10 @@ public sealed class EnrollmentRepository(AcademyDbContext db) : Repository<Enrol
 
 		return new PagedResult<EnrollmentSummaryDto>(items, page, pageSize, totalItems);
 	}
+
+	public Task<Enrollment?> GetActiveWithInstallmentsByMemberIdAsync(Guid memberId, CancellationToken cancellationToken = default)
+		=> _db.Enrollments
+			.Include(e => e.Installments)
+			.OrderByDescending(e => e.StartDate)
+			.FirstOrDefaultAsync(e => e.MemberId == memberId && e.Status == EEnrollmentStatus.Active, cancellationToken);
 }

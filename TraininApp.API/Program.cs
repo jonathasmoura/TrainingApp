@@ -217,10 +217,10 @@ app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
 		await context.Response.WriteAsJsonAsync(new ProblemDetails
 		{
 			Status = StatusCodes.Status409Conflict,
-			Title = "concurrency_conflict",
-			Detail = "O registro foi modificado por outra operação simultânea. Atualize os dados e tente novamente.",
+			Title = "unique_constraint_conflict",
+			Detail = "Já existe um registro ativo conflitante com os dados informados.",
 			Instance = context.Request.Path
-		});
+		}, options: null, contentType: "application/problem+json");
 		return;
 	}
 
@@ -234,7 +234,7 @@ app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
 			Title = "unique_constraint_conflict",
 			Detail = "Já existe um registro ativo conflitante com os dados informados.",
 			Instance = context.Request.Path
-		});
+		}, options: null, contentType: "application/problem+json");
 		return;
 	}
 
