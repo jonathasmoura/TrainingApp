@@ -10,7 +10,7 @@ public sealed class UnitCheckInRepository(AcademyDbContext dbContext) : IUnitChe
 	public Task<bool> ExistsAsync(Guid unitId, Guid memberId, DateOnly localDate, CancellationToken cancellationToken = default)
 		=> dbContext.UnitCheckIns
 			.AsNoTracking()
-			.AnyAsync(x => x.UnitId == unitId && x.MemberId == memberId && x.LocalDate == localDate, cancellationToken);
+			.AnyAsync(c => c.UnitId == unitId && c.MemberId == memberId && c.LocalDate == localDate, cancellationToken);
 
 	public async Task AddAsync(UnitCheckIn checkIn, CancellationToken cancellationToken = default)
 		=> await dbContext.UnitCheckIns.AddAsync(checkIn, cancellationToken);

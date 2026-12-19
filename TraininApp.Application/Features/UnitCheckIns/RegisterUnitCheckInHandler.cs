@@ -1,77 +1,98 @@
 ﻿using TraininApp.Application.Abstractions;
 using TraininApp.Application.Common;
 using TraininApp.Application.Dtos;
+using TraininApp.Application.Exceptions;
 using TraininApp.Application.Interfaces;
 using TraininApp.Domain.Common;
+using TraininApp.Domain.Entities;
+using TraininApp.Domain.Enums;
 using TraininApp.Domain.Interfaces;
+using TraininApp.Domain.Services;
 
-namespace TraininApp.Application.Features.UnitCheckIns
-{
-	public sealed class RegisterUnitCheckInHandler(
-	IAcademyUnitRepository academyUnitRepository,
-	IMemberRepository memberRepository,
-	IEnrollmentRepository enrollmentRepository,
-	IPlanRepository planRepository,
-	IUnitCheckInRepository unitCheckInRepository,
-	IAccessControlDomainService accessControlDomainService,
+namespace TraininApp.Application.Features.UnitCheckIns;
+
+public sealed class RegisterUnitCheckInCommandHandler(
+	IReadOnlyAcademyContext readContext,
+	IUnitCheckInRepository checkInRepository,
 	ITimelineService timelineService,
 	IUnitOfWork unitOfWork,
+	IAccessControlDomainService accessControlService,
 	TimeProvider timeProvider) : ICommandHandler<RegisterUnitCheckInCommand, Result<UnitCheckInDto>>
+{
+	public async Task<Result<UnitCheckInDto>> Handle(RegisterUnitCheckInCommand command, CancellationToken cancellationToken)
 	{
-		public async Task<Result<UnitCheckInDto>> Handle(RegisterUnitCheckInCommand command, CancellationToken cancellationToken)
+		var unit = readContext.AcademyUnits.SingleOrDefault(u => u.Id == command.UnitId);
+		if (unit is null)
+			return Result<UnitCheckInDto>.Failure("unit_not_found", "Unidade da academia não encontrada.");
+
+		var member = readContext.Members.SingleOrDefault(m => m.Id == command.MemberId);
+		if (member is null)
+			return Result<UnitCheckInDto>.Failure("member_not_found", "Membro não encontrado.");
+
+		var utcNow = timeProvider.GetUtcNow();
+		var localDate = unit.GetLocalDate(utcNow);
+
+		if (await checkInRepository.ExistsAsync(unit.Id, member.Id, localDate, cancellationToken))
+			return Result<UnitCheckInDto>.Failure("duplicate_check_in", "O membro já realizou check-in nesta unidade hoje.");
+
+		var enrollment = readContext.Enrollments
+			.Where(e => e.MemberId == member.Id && e.Status == EEnrollmentStatus.Active)
+			.OrderByDescending(e => e.StartDate)
+			.FirstOrDefault();
+
+		if (enrollment is null)
+			return Result<UnitCheckInDto>.Failure("member_not_eligible", "O membro não possui matrícula ativa.");
+
+		var installments = readContext.Installments
+			.Where(i => i.EnrollmentId == enrollment.Id)
+			.ToList();
+
+		foreach (var installment in installments)
 		{
-			var unit = await academyUnitRepository.GetByIdAsync(command.UnitId, cancellationToken);
-			if (unit is null)
-				return Result<UnitCheckInDto>.Failure("unit_not_found", "Unidade não encontrada.");
+			if (!enrollment.Installments.Any(existing => existing.Id == installment.Id))
+				enrollment.Installments.Add(installment);
+		}
 
-			var member = await memberRepository.GetByIdAsync(command.MemberId, cancellationToken);
-			if (member is null)
-				return Result<UnitCheckInDto>.Failure("member_not_found", "Membro não encontrado.");
+		var plan = readContext.Plans.SingleOrDefault(p => p.Id == enrollment.PlanId);
+		if (plan is null)
+			return Result<UnitCheckInDto>.Failure("member_not_eligible", "O plano vinculado à matrícula não foi encontrado.");
 
-			var activeEnrollment = await enrollmentRepository.GetActiveWithInstallmentsByMemberIdAsync(command.MemberId, cancellationToken);
-			if (activeEnrollment is null)
-				return Result<UnitCheckInDto>.Failure("enrollment_not_eligible", "O membro não possui matrícula ativa.");
+		UnitCheckIn checkIn;
+		try
+		{
+			checkIn = accessControlService.EvaluateAndCreateCheckIn(
+				unit,
+				member,
+				enrollment,
+				plan,
+				utcNow,
+				command.GracePeriodDays,
+				command.AuthorizedByUserId);
+		}
+		catch (DomainException ex)
+		{
+			return Result<UnitCheckInDto>.Failure("member_not_eligible", ex.Message);
+		}
 
-			var plan = await planRepository.GetByIdAsync(activeEnrollment.PlanId, cancellationToken);
-			if (plan is null)
-				return Result<UnitCheckInDto>.Failure("plan_not_found", "Plano da matrícula não encontrado.");
+		try
+		{
+			await checkInRepository.AddAsync(checkIn, cancellationToken);
+			await timelineService.AddUnitCheckInRegisteredAsync(member.Id, unit.Id, checkIn.Id, cancellationToken);
+			await unitOfWork.SaveChangesAsync(cancellationToken);
 
-			var utcNow = timeProvider.GetUtcNow();
-			var localDate = unit.GetLocalDate(utcNow);
-
-			if (await unitCheckInRepository.ExistsAsync(unit.Id, member.Id, localDate, cancellationToken))
-				return Result<UnitCheckInDto>.Failure("duplicate_check_in", "O membro já realizou check-in nesta unidade na data de hoje.");
-
-			try
-			{
-				var checkIn = accessControlDomainService.EvaluateAndCreateCheckIn(
-					unit: unit,
-					member: member,
-					enrollment: activeEnrollment,
-					plan: plan,
-					utcNow: utcNow,
-					gracePeriodDays: command.GracePeriodDays,
-					authorizedByUserId: command.AuthorizedByUserId);
-
-				await unitCheckInRepository.AddAsync(checkIn, cancellationToken);
-				await timelineService.AddUnitCheckInRegisteredAsync(member.Id, unit.Id, checkIn.Id, cancellationToken);
-				await unitOfWork.SaveChangesAsync(cancellationToken);
-
-				var dto = new UnitCheckInDto(
-					checkIn.Id,
-					checkIn.UnitId,
-					checkIn.MemberId,
-					checkIn.EnrollmentId,
-					checkIn.CheckedInAtUtc,
-					checkIn.LocalDate,
-					checkIn.AuthorizedByUserId);
-
-				return Result<UnitCheckInDto>.Success(dto);
-			}
-			catch (DomainException ex)
-			{
-				return Result<UnitCheckInDto>.Failure("access_denied_by_rule", ex.Message);
-			}
+			return Result<UnitCheckInDto>.Success(new UnitCheckInDto(
+				checkIn.Id,
+				checkIn.UnitId,
+				checkIn.MemberId,
+				member.Name,
+				checkIn.EnrollmentId,
+				checkIn.LocalDate,
+				checkIn.CheckedInAtUtc,
+				checkIn.AuthorizedByUserId));
+		}
+		catch (UniqueConstraintViolationException)
+		{
+			return Result<UnitCheckInDto>.Failure("duplicate_check_in", "O membro já realizou check-in nesta unidade hoje.");
 		}
 	}
 }

@@ -1,6 +1,4 @@
-using TraininApp.Domain.Common;
 using TraininApp.Domain.Entities;
-using TraininApp.Domain.Enums;
 
 namespace TraininApp.Domain.Interfaces;
 
