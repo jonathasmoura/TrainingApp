@@ -10,7 +10,9 @@ public interface IReadOnlyAcademyContext
 	IQueryable<Exercise> Exercises { get; }
 	IQueryable<Plan> Plans { get; }
 	IQueryable<Enrollment> Enrollments { get; }
+	IQueryable<Installment> Installments { get; }
 	IQueryable<WorkoutPlan> WorkoutPlans { get; }
 	IQueryable<WorkoutItem> WorkoutItems { get; }
+	IQueryable<UnitCheckIn> UnitCheckIns { get; }
 }
 

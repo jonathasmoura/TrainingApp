@@ -57,7 +57,9 @@ public sealed class UnitCheckInsController(
 		[FromQuery] int pageSize = 20,
 		CancellationToken cancellationToken = default)
 	{
-		var result = await dispatcher.Query(new GetUnitCheckInsQuery(unitId, memberId, page, pageSize), cancellationToken);
+		var result = await dispatcher.Query(
+			new GetUnitCheckInsQuery(unitId, LocalDate: null, MemberId: memberId, Page: page, PageSize: pageSize),
+			cancellationToken);
 		return Ok(result);
 	}
 
@@ -71,12 +73,9 @@ public sealed class UnitCheckInsController(
 	{
 		var statusCode = error.Code switch
 		{
-			"unit_not_found" => StatusCodes.Status404NotFound,
-			"member_not_found" => StatusCodes.Status404NotFound,
-			"plan_not_found" => StatusCodes.Status404NotFound,
+			"unit_not_found" or "member_not_found" or "plan_not_found" => StatusCodes.Status404NotFound,
 			"duplicate_check_in" => StatusCodes.Status409Conflict,
-			"enrollment_not_eligible" => StatusCodes.Status422UnprocessableEntity,
-			"access_denied_by_rule" => StatusCodes.Status422UnprocessableEntity,
+			"member_not_eligible" or "enrollment_not_eligible" or "access_denied_by_rule" => StatusCodes.Status422UnprocessableEntity,
 			_ => StatusCodes.Status400BadRequest
 		};
 

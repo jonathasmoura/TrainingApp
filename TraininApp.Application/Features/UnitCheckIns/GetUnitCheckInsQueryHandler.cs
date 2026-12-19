@@ -6,7 +6,7 @@ using TraininApp.Application.Interfaces;
 namespace TraininApp.Application.Features.UnitCheckIns
 {
 	public sealed class GetUnitCheckInsQueryHandler(
-		IUnitCheckInReadRepository readRepository) : IQueryHandler<GetUnitCheckInsQuery, PagedResult<UnitCheckInDto>>
+	IUnitCheckInReadRepository readRepository) : IQueryHandler<GetUnitCheckInsQuery, PagedResult<UnitCheckInDto>>
 	{
 		public Task<PagedResult<UnitCheckInDto>> Handle(GetUnitCheckInsQuery query, CancellationToken cancellationToken)
 		{
@@ -22,8 +22,6 @@ namespace TraininApp.Application.Features.UnitCheckIns
 				safePage,
 				safePageSize,
 				cancellationToken);
-
 		}
 	}
-
 }

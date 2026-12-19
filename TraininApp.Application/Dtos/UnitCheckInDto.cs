@@ -6,8 +6,9 @@ public sealed record UnitCheckInDto(
 	Guid Id,
 	Guid UnitId,
 	Guid MemberId,
+	string MemberName,
 	Guid EnrollmentId,
-	DateTimeOffset CheckedInAtUtc,
 	DateOnly LocalDate,
+	DateTimeOffset CheckedInAtUtc,
 	Guid? AuthorizedByUserId);
 

@@ -17,27 +17,38 @@ public sealed class UnitCheckInReadRepository(AcademyDbContext dbContext) : IUni
 	{
 		var query = dbContext.UnitCheckIns
 			.AsNoTracking()
-			.Where(x => x.UnitId == unitId);
+			.Where(c => c.UnitId == unitId);
 
 		if (memberId.HasValue)
-			query = query.Where(x => x.MemberId == memberId.Value);
+			query = query.Where(c => c.MemberId == memberId.Value);
 
 		var totalItems = await query.CountAsync(cancellationToken);
 
-		var items = await query
-			.OrderByDescending(x => x.LocalDate)
-			.ThenByDescending(x => x.Id)
+		var checkIns = await query
 			.Skip((page - 1) * pageSize)
 			.Take(pageSize)
-			.Select(x => new UnitCheckInDto(
-				x.Id,
-				x.UnitId,
-				x.MemberId,
-				x.EnrollmentId,
-				x.CheckedInAtUtc,
-				x.LocalDate,
-				x.AuthorizedByUserId))
 			.ToListAsync(cancellationToken);
+
+		var memberIds = checkIns.Select(c => c.MemberId).Distinct().ToList();
+		var memberNames = await dbContext.Members
+			.AsNoTracking()
+			.Where(m => memberIds.Contains(m.Id))
+			.ToDictionaryAsync(m => m.Id, m => m.Name, cancellationToken);
+
+		var items = checkIns
+			.OrderByDescending(c => c.LocalDate)
+			.ThenByDescending(c => c.CheckedInAtUtc)
+			.ThenByDescending(c => c.Id)
+			.Select(c => new UnitCheckInDto(
+				c.Id,
+				c.UnitId,
+				c.MemberId,
+				memberNames.GetValueOrDefault(c.MemberId, string.Empty),
+				c.EnrollmentId,
+				c.LocalDate,
+				c.CheckedInAtUtc,
+				c.AuthorizedByUserId))
+			.ToList();
 
 		return new PagedResult<UnitCheckInDto>(items, page, pageSize, totalItems);
 	}

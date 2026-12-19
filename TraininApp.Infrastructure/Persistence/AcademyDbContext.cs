@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using System.Linq.Expressions;
 using TraininApp.Application.Interfaces;
 using TraininApp.Domain.Common;
@@ -9,7 +10,10 @@ using TraininApp.Domain.Enums;
 
 namespace TraininApp.Infrastructure.Persistence;
 
-public sealed class AcademyDbContext(DbContextOptions<AcademyDbContext> options) : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>(options), IReadOnlyAcademyContext, IUnitOfWork
+public sealed class AcademyDbContext(
+	DbContextOptions<AcademyDbContext> options)
+	: IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>(options),
+	  IReadOnlyAcademyContext
 {
 	public DbSet<AcademyUnit> AcademyUnits => Set<AcademyUnit>();
 	public DbSet<Member> Members => Set<Member>();
@@ -32,8 +36,10 @@ public sealed class AcademyDbContext(DbContextOptions<AcademyDbContext> options)
 	IQueryable<Exercise> IReadOnlyAcademyContext.Exercises => Exercises;
 	IQueryable<Plan> IReadOnlyAcademyContext.Plans => Plans;
 	IQueryable<Enrollment> IReadOnlyAcademyContext.Enrollments => Enrollments;
+	IQueryable<Installment> IReadOnlyAcademyContext.Installments => Installments;
 	IQueryable<WorkoutPlan> IReadOnlyAcademyContext.WorkoutPlans => WorkoutPlans;
 	IQueryable<WorkoutItem> IReadOnlyAcademyContext.WorkoutItems => WorkoutItems;
+	IQueryable<UnitCheckIn> IReadOnlyAcademyContext.UnitCheckIns => UnitCheckIns;
 
 	protected override void OnModelCreating(ModelBuilder b)
 	{
@@ -49,7 +55,9 @@ public sealed class AcademyDbContext(DbContextOptions<AcademyDbContext> options)
 			var filter = Expression.Lambda(activeProperty, parameter);
 			b.Entity(entity.ClrType).HasQueryFilter(filter);
 		}
-		foreach (var property in b.Model.GetEntityTypes().SelectMany(e => e.GetProperties()).Where(p => p.ClrType == typeof(decimal))) property.SetColumnType("decimal(18,2)");
+
+		foreach (var property in b.Model.GetEntityTypes().SelectMany(e => e.GetProperties()).Where(p => p.ClrType == typeof(decimal)))
+			property.SetColumnType("decimal(18,2)");
 
 		b.Entity<AcademyUnit>().Property(x => x.Code).HasMaxLength(20).IsRequired();
 		b.Entity<AcademyUnit>().Property(x => x.Name).HasMaxLength(150).IsRequired();
@@ -142,7 +150,6 @@ public sealed class AcademyDbContext(DbContextOptions<AcademyDbContext> options)
 			wi.HasIndex(x => new { x.WorkoutPlanId, x.Split, x.Order });
 			wi.HasOne(x => x.Exercise).WithMany().HasForeignKey(x => x.ExerciseId).OnDelete(DeleteBehavior.Restrict);
 		});
-
 		b.Entity<UnitCheckIn>(ci =>
 		{
 			ci.ToTable("UnitCheckIns");
@@ -170,16 +177,19 @@ public sealed class AcademyDbContext(DbContextOptions<AcademyDbContext> options)
 		b.Entity<TimelineEntry>().Property(x => x.OccurredAtUtc).IsRequired();
 		b.Entity<TimelineEntry>().HasIndex(x => new { x.MemberId, x.OccurredAtUtc });
 		b.Entity<TimelineEntry>().HasIndex(x => new { x.ProfessionalId, x.OccurredAtUtc });
+
 		b.Entity<IdempotencyRecord>().HasIndex(x => x.Key).IsUnique();
 		b.Entity<IdempotencyRecord>().Property(x => x.Key).HasMaxLength(128).IsRequired();
 		b.Entity<IdempotencyRecord>().Property(x => x.RequestFingerprint).HasMaxLength(64).IsRequired();
 		b.Entity<IdempotencyRecord>().Property(x => x.ResponsePayloadJson);
 		b.Entity<IdempotencyRecord>().Property(x => x.StatusCode).HasDefaultValue(200);
 		b.Entity<IdempotencyRecord>().Property(x => x.CreatedAtUtc).IsRequired();
+
 		b.Entity<PaymentOutboxMessage>().Property(x => x.CreatedAtUtc).IsRequired();
 		b.Entity<PaymentOutboxMessage>().Property(x => x.LastError).HasMaxLength(256);
 		b.Entity<PaymentOutboxMessage>().Property(x => x.RowVersion).IsRowVersion();
 		b.Entity<PaymentOutboxMessage>().HasIndex(x => new { x.ProcessedAtUtc, x.NextAttemptAtUtc, x.ClaimedAtUtc, x.CreatedAtUtc });
+
 		b.Entity<RefreshToken>().Property(x => x.TokenHash).HasMaxLength(64).IsRequired();
 		b.Entity<RefreshToken>().Property(x => x.CreatedAtUtc).IsRequired();
 		b.Entity<RefreshToken>().Property(x => x.ExpiresAtUtc).IsRequired();
@@ -188,10 +198,8 @@ public sealed class AcademyDbContext(DbContextOptions<AcademyDbContext> options)
 		b.Entity<RefreshToken>().HasIndex(x => x.TokenHash).IsUnique();
 		b.Entity<RefreshToken>().HasIndex(x => new { x.UserId, x.ExpiresAtUtc });
 		b.Entity<RefreshToken>().HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
-
 	}
 
 	public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
 		=> DbExceptionTranslator.ExecuteSaveChangesAsync(() => base.SaveChangesAsync(cancellationToken));
-
 }
