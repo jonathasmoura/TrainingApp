@@ -24,12 +24,14 @@ public sealed class SettleInstallmentHandler(
 		CancellationToken cancellationToken)
 	{
 		var fingerprint = BuildFingerprint(command);
+		var commitTimeout = ((IIrreversibleCommand)command).CommitTimeout;
 
 		return idempotencyService.ExecuteAsync(
 			command.IdempotencyKey.Trim(),
 			fingerprint,
 			async ct =>
 			{
+				// Fase 1: Leituras e validações iniciais — honram RequestAborted normalmente
 				var installment = await installmentRepository.GetWithEnrollmentAsync(command.Id, ct);
 				if (installment is null)
 					return Result<InstallmentDetailDto>.Failure("Installment.NotFound", "Parcela não encontrada.");
@@ -49,7 +51,11 @@ public sealed class SettleInstallmentHandler(
 					return Result<InstallmentDetailDto>.Failure("payment_conflict", ex.Message);
 				}
 
-				await timelineService.AddInstallmentPaidAsync(installment.Enrollment.MemberId, installment.Id, ct);
+				// Ponto de não retorno atingido: mutação de domínio validada; efeitos colaterais locais
+				// seguem com janela controlada pela aplicação, isolada de desconexão HTTP.
+				using var commitCts = IrreversibleOperationPolicy.CreateCommitTokenSource(commitTimeout);
+
+				await timelineService.AddInstallmentPaidAsync(installment.Enrollment.MemberId, installment.Id, commitCts.Token);
 				paymentOutboxWriter.AddPaymentNotification(installment.Enrollment.MemberId, installment.Id);
 
 				var settledSnapshot = detail with

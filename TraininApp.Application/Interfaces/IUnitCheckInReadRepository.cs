@@ -11,5 +11,13 @@ public interface IUnitCheckInReadRepository
 		int page,
 		int pageSize,
 		CancellationToken cancellationToken = default);
+
+	Task<PagedResult<MemberCheckInDto>> GetByMemberAsync(
+		Guid memberId,
+		DateTimeOffset? fromUtc,
+		DateTimeOffset? toUtc,
+		int page,
+		int pageSize,
+		CancellationToken cancellationToken = default);
 }
 

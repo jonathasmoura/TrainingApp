@@ -9,11 +9,12 @@ namespace TraininApp.Infrastructure.Repositories;
 
 public sealed class MemberRepository(AcademyDbContext db) : Repository<Member>(db), IMemberRepository
 {
-	public async Task<IReadOnlyList<Member>> ListAsync(CancellationToken cancellationToken = default) => await db.Members.Where(x => x.Active).AsNoTracking().ToListAsync(cancellationToken);
+	public async Task<IReadOnlyList<Member>> ListAsync(CancellationToken cancellationToken = default) =>
+		await Db.Members.Where(x => x.Active).AsNoTracking().ToListAsync(cancellationToken);
 
 	public async Task<PagedResult<Member>> ListPagedAsync(int page, int pageSize, bool? active = null, bool? parQSigned = null, string? search = null, CancellationToken cancellationToken = default)
 	{
-		var query = db.Members.AsNoTracking();
+		var query = Db.Members.AsNoTracking();
 		if (active.HasValue) query = query.Where(x => x.Active == active.Value);
 		if (parQSigned.HasValue) query = query.Where(x => x.ParQSigned == parQSigned.Value);
 		if (!string.IsNullOrWhiteSpace(search))
@@ -29,20 +30,19 @@ public sealed class MemberRepository(AcademyDbContext db) : Repository<Member>(d
 	public Task<bool> ExistsByTaxIdAsync(string taxId, Guid? excludeMemberId = null, CancellationToken cancellationToken = default)
 	{
 		var normalizedTaxId = taxId.Trim().ToLower();
-		var query = db.Members.Where(x => x.TaxId.ToLower() == normalizedTaxId);
+		var query = Db.Members.Where(x => x.TaxId.ToLower() == normalizedTaxId);
 		if (excludeMemberId.HasValue) query = query.Where(x => x.Id != excludeMemberId.Value);
 		return query.AnyAsync(cancellationToken);
 	}
 
 	public async Task<bool> HasActiveEnrollmentsOrPendingInstallmentsAsync(Guid memberId, CancellationToken cancellationToken = default)
 	{
-		if (await db.Enrollments.AnyAsync(x => x.MemberId == memberId && x.Status == EEnrollmentStatus.Active, cancellationToken)) return true;
-		return await db.Installments.AnyAsync(x => x.Enrollment.MemberId == memberId && (x.Status == EInstallmentStatus.Pending || x.Status == EInstallmentStatus.Overdue), cancellationToken);
+		if (await Db.Enrollments.AnyAsync(x => x.MemberId == memberId && x.Status == EEnrollmentStatus.Active, cancellationToken)) return true;
+		return await Db.Installments.AnyAsync(x => x.Enrollment.MemberId == memberId && (x.Status == EInstallmentStatus.Pending || x.Status == EInstallmentStatus.Overdue), cancellationToken);
 	}
 
-	public void Remove(Member member) => db.Members.Remove(member);
+	public void Remove(Member member) => Db.Members.Remove(member);
 
 	public Task<Member?> GetByIdIncludingInactiveAsync(Guid id, CancellationToken cancellationToken = default) =>
-		db.Members.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
-
+		Db.Members.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 }

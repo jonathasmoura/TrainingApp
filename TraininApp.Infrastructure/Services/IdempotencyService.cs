@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using System.Text.Json;
+using TraininApp.Application.Abstractions;
 using TraininApp.Application.Common;
 using TraininApp.Application.Exceptions;
 using TraininApp.Application.Interfaces;
@@ -52,18 +53,14 @@ public sealed class IdempotencyService(
 			var existing = await FindAsync(key, cancellationToken);
 			if (existing is not null)
 			{
-				if (transaction is not null)
-					await transaction.RollbackAsync(cancellationToken);
-
+				await SafeRollbackAsync(transaction);
 				return ResolveDuplicate<T>(existing, requestFingerprint);
 			}
 
 			var result = await operation(cancellationToken);
 			if (!result.IsSuccess)
 			{
-				if (transaction is not null)
-					await transaction.RollbackAsync(cancellationToken);
-
+				await SafeRollbackAsync(transaction);
 				return result;
 			}
 
@@ -79,37 +76,59 @@ public sealed class IdempotencyService(
 				responsePayloadJson: serializedPayload,
 				statusCode: 200));
 
+			using var commitCts = IrreversibleOperationPolicy.CreateCommitTokenSource();
+
 			try
 			{
-				await db.SaveChangesAsync(cancellationToken);
-				if (transaction is not null)
-					await transaction.CommitAsync(cancellationToken);
-
-				return result;
+				await db.SaveChangesAsync(commitCts.Token);
 			}
 			catch (Exception ex) when (ex is ConcurrencyConflictException or DbUpdateConcurrencyException)
 			{
-				if (transaction is not null)
-					await transaction.RollbackAsync(cancellationToken);
-
+				await SafeRollbackAsync(transaction);
 				db.ChangeTracker.Clear();
 
-				existing = await FindAsync(key, cancellationToken);
-				if (existing is not null)
-					return ResolveDuplicate<T>(existing, requestFingerprint);
+				var reconciled = await TryReconcileExistingAsync<T>(key, requestFingerprint);
+				if (reconciled is not null)
+					return reconciled;
 
 				return Result<T>.Failure("payment_conflict", "A parcela foi modificada por outra requisição concorrente.");
 			}
 			catch (Exception ex) when (ex is UniqueConstraintViolationException or DbUpdateException)
 			{
-				if (transaction is not null)
-					await transaction.RollbackAsync(cancellationToken);
-
+				await SafeRollbackAsync(transaction);
 				db.ChangeTracker.Clear();
 
-				existing = await FindAsync(key, cancellationToken);
-				if (existing is not null)
-					return ResolveDuplicate<T>(existing, requestFingerprint);
+				var reconciled = await TryReconcileExistingAsync<T>(key, requestFingerprint);
+				if (reconciled is not null)
+					return reconciled;
+
+				throw;
+			}
+
+			try
+			{
+				if (transaction is not null)
+					await transaction.CommitAsync(commitCts.Token);
+
+				return result;
+			}
+			catch (Exception commitEx)
+			{
+				await SafeRollbackAsync(transaction);
+				db.ChangeTracker.Clear();
+
+				try
+				{
+					var reconciled = await TryReconcileExistingAsync<T>(key, requestFingerprint);
+					if (reconciled is not null)
+						return reconciled;
+				}
+				catch (Exception reconcileEx)
+				{
+					throw new InvalidOperationException(
+						$"O resultado do commit para a chave de idempotência '{key}' é indeterminado e a reconciliação falhou.",
+						new AggregateException(commitEx, reconcileEx));
+				}
 
 				throw;
 			}
@@ -118,6 +137,29 @@ public sealed class IdempotencyService(
 		{
 			if (transaction is not null)
 				await transaction.DisposeAsync();
+		}
+	}
+
+	private async Task<Result<T>?> TryReconcileExistingAsync<T>(string key, string requestFingerprint)
+	{
+		using var reconcileCts = IrreversibleOperationPolicy.CreateReconciliationTokenSource();
+		var existing = await FindAsync(key, reconcileCts.Token);
+		return existing is null ? null : ResolveDuplicate<T>(existing, requestFingerprint);
+	}
+
+	private static async Task SafeRollbackAsync(IDbContextTransaction? transaction)
+	{
+		if (transaction is null)
+			return;
+
+		try
+		{
+			using var rollbackCts = IrreversibleOperationPolicy.CreateReconciliationTokenSource();
+			await transaction.RollbackAsync(rollbackCts.Token);
+		}
+		catch
+		{
+			// Se a transação já foi efetivada ou abortada pelo servidor, DisposeAsync concluirá a limpeza.
 		}
 	}
 
@@ -131,7 +173,6 @@ public sealed class IdempotencyService(
 		if (record.RequestFingerprint != requestFingerprint)
 		{
 			return Result<T>.Failure(
-
 				"idempotency_conflict",
 				"Idempotency-Key já foi utilizada para uma requisição com parâmetros diferentes.");
 		}
@@ -143,4 +184,3 @@ public sealed class IdempotencyService(
 		return Result<T>.Success(deserialized!);
 	}
 }
-
