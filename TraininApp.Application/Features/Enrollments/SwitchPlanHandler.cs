@@ -2,11 +2,10 @@ using TraininApp.Application.Abstractions;
 using TraininApp.Application.Common;
 using TraininApp.Application.Dtos;
 using TraininApp.Application.Exceptions;
+using TraininApp.Application.Features.Enrollments;
 using TraininApp.Application.Interfaces;
 using TraininApp.Domain.Common;
 using TraininApp.Domain.Interfaces;
-
-namespace TraininApp.Application.Features.Enrollments;
 
 public sealed class SwitchPlanHandler(
 	IEnrollmentRepository enrollmentRepository,
@@ -20,6 +19,7 @@ public sealed class SwitchPlanHandler(
 {
 	public async Task<Result<EnrollmentDto>> Handle(SwitchPlanCommand command, CancellationToken cancellationToken)
 	{
+		// Fase 1: Leituras iniciais — honram RequestAborted
 		var currentEnrollment = await enrollmentRepository.GetWithInstallmentsAsync(command.EnrollmentId, cancellationToken);
 		if (currentEnrollment is null)
 			return Result<EnrollmentDto>.Failure("Enrollment.NotFound", "Matrícula não encontrada.");
@@ -38,6 +38,7 @@ public sealed class SwitchPlanHandler(
 
 		var todayLocal = unit.GetLocalDate(timeProvider.GetUtcNow());
 		var startDate = command.StartDate ?? todayLocal;
+		var commitTimeout = ((IIrreversibleCommand)command).CommitTimeout;
 
 		try
 		{
@@ -50,10 +51,13 @@ public sealed class SwitchPlanHandler(
 				todayLocal: todayLocal,
 				waiveEnrollmentFee: command.WaiveEnrollmentFee);
 
+			// Ponto de não retorno atingido: commit protegido com timeout da aplicação
+			using var commitCts = IrreversibleOperationPolicy.CreateCommitTokenSource(commitTimeout);
+
 			enrollmentRepository.Add(switchResult.NewEnrollment);
-			await timelineService.AddEnrollmentUpdatedAsync(member.Id, switchResult.ClosedEnrollment.Id, cancellationToken);
-			await timelineService.AddEnrollmentCreatedAsync(member.Id, switchResult.NewEnrollment.Id, cancellationToken);
-			await unitOfWork.SaveChangesAsync(cancellationToken);
+			await timelineService.AddEnrollmentUpdatedAsync(member.Id, switchResult.ClosedEnrollment.Id, commitCts.Token);
+			await timelineService.AddEnrollmentCreatedAsync(member.Id, switchResult.NewEnrollment.Id, commitCts.Token);
+			await unitOfWork.SaveChangesAsync(commitCts.Token);
 
 			return Result<EnrollmentDto>.Success(EnrollmentDtoMapper.ToDto(switchResult.NewEnrollment, member, newPlan, unit));
 		}
@@ -71,4 +75,3 @@ public sealed class SwitchPlanHandler(
 		}
 	}
 }
-

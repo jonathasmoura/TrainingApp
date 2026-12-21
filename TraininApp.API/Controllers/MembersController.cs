@@ -39,6 +39,48 @@ public sealed class MembersController(IDispatcher dispatcher, IResourceOwnership
 		return result.IsSuccess ? Ok(ToResponse(result.Value!)) : Problem(detail: result.Error?.Message, statusCode: StatusCodes.Status404NotFound, title: result.Error?.Code);
 	}
 
+	[HttpGet("{memberId:guid}/check-ins")]
+	[Authorize(Policy = AuthorizationPolicies.ProfessionalOrMember)]
+	[EndpointSummary("Listar histórico de check-ins do membro")]
+	[EndpointDescription("Retorna o histórico paginado de frequência do membro com filtro opcional por intervalo UTC e isolamento Anti-IDOR.")]
+	public async Task<IActionResult> GetCheckIns(
+		Guid memberId,
+		[FromQuery] int page = 1,
+		[FromQuery] int pageSize = 20,
+		[FromQuery] DateTimeOffset? fromUtc = null,
+		[FromQuery] DateTimeOffset? toUtc = null,
+		CancellationToken cancellationToken = default)
+	{
+		if (!await ownershipService.CanAccessMemberAsync(memberId, User, cancellationToken))
+			return Forbid();
+
+		var result = await dispatcher.Query(
+			new GetMemberCheckInsQuery(memberId, fromUtc, toUtc, page, pageSize),
+			cancellationToken);
+
+		if (!result.IsSuccess)
+			return MemberError(result.Error!);
+
+		var paged = result.Value!;
+		var responseItems = paged.Items
+			.Select(c => new MemberCheckInResponse(
+				c.Id,
+				c.MemberId,
+				c.UnitId,
+				c.UnitName,
+				c.EnrollmentId,
+				c.LocalDate,
+				c.CheckedInAtUtc,
+				c.AuthorizedByUserId))
+			.ToList();
+
+		return Ok(new PagedResponse<MemberCheckInResponse>(
+			responseItems,
+			paged.Page,
+			paged.PageSize,
+			paged.TotalItems));
+	}
+
 	[HttpPost]
 	[Authorize(Policy = AuthorizationPolicies.AdminOrProfessional)]
 	[EndpointSummary("Criar membro")]

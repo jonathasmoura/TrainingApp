@@ -8,5 +8,5 @@ public sealed record SwitchPlanCommand(
 	Guid EnrollmentId,
 	Guid NewPlanId,
 	DateOnly? StartDate = null,
-	bool WaiveEnrollmentFee = true) : ICommand<Result<EnrollmentDto>>;
+	bool WaiveEnrollmentFee = true) : ICommand<Result<EnrollmentDto>>, IIrreversibleCommand;
 

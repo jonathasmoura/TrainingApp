@@ -188,7 +188,7 @@ public sealed class AcademyDbContext(
 		b.Entity<PaymentOutboxMessage>().Property(x => x.CreatedAtUtc).IsRequired();
 		b.Entity<PaymentOutboxMessage>().Property(x => x.LastError).HasMaxLength(256);
 		b.Entity<PaymentOutboxMessage>().Property(x => x.RowVersion).IsRowVersion();
-		b.Entity<PaymentOutboxMessage>().HasIndex(x => new { x.ProcessedAtUtc, x.NextAttemptAtUtc, x.ClaimedAtUtc, x.CreatedAtUtc });
+		b.Entity<PaymentOutboxMessage>().HasIndex(x => new { x.ProcessedAtUtc, x.DeadLetteredAtUtc, x.NextAttemptAtUtc, x.ClaimedAtUtc, x.CreatedAtUtc });
 
 		b.Entity<RefreshToken>().Property(x => x.TokenHash).HasMaxLength(64).IsRequired();
 		b.Entity<RefreshToken>().Property(x => x.CreatedAtUtc).IsRequired();

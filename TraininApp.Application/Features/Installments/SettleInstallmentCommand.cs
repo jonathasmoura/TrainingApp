@@ -9,5 +9,5 @@ public sealed record SettleInstallmentCommand(
 	Guid Id,
 	EPaymentMethod PaymentMethod,
 	string IdempotencyKey,
-	bool IsMemberSelfService = false) : ICommand<Result<InstallmentDetailDto>>;
+	bool IsMemberSelfService = false) : ICommand<Result<InstallmentDetailDto>>, IIrreversibleCommand;
 

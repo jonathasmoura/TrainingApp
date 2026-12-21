@@ -52,4 +52,50 @@ public sealed class UnitCheckInReadRepository(AcademyDbContext dbContext) : IUni
 
 		return new PagedResult<UnitCheckInDto>(items, page, pageSize, totalItems);
 	}
+
+	public async Task<PagedResult<MemberCheckInDto>> GetByMemberAsync(
+		Guid memberId,
+		DateTimeOffset? fromUtc,
+		DateTimeOffset? toUtc,
+		int page,
+		int pageSize,
+		CancellationToken cancellationToken = default)
+	{
+		var projected = await (
+			from checkIn in dbContext.UnitCheckIns.AsNoTracking()
+			join unit in dbContext.AcademyUnits.AsNoTracking().IgnoreQueryFilters()
+				on checkIn.UnitId equals unit.Id
+			where checkIn.MemberId == memberId
+			select new MemberCheckInDto(
+				checkIn.Id,
+				checkIn.MemberId,
+				checkIn.UnitId,
+				unit.Name,
+				checkIn.EnrollmentId,
+				checkIn.LocalDate,
+				checkIn.CheckedInAtUtc,
+				checkIn.AuthorizedByUserId))
+			.ToListAsync(cancellationToken);
+
+		IEnumerable<MemberCheckInDto> filtered = projected;
+
+		if (fromUtc.HasValue)
+			filtered = filtered.Where(c => c.CheckedInAtUtc >= fromUtc.Value);
+
+		if (toUtc.HasValue)
+			filtered = filtered.Where(c => c.CheckedInAtUtc <= toUtc.Value);
+
+		var ordered = filtered
+			.OrderByDescending(c => c.CheckedInAtUtc)
+			.ThenByDescending(c => c.Id)
+			.ToList();
+
+		var totalItems = ordered.Count;
+		var items = ordered
+			.Skip((page - 1) * pageSize)
+			.Take(pageSize)
+			.ToList();
+
+		return new PagedResult<MemberCheckInDto>(items, page, pageSize, totalItems);
+	}
 }

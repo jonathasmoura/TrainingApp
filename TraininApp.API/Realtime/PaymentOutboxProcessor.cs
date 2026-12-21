@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using TraininApp.Application.Abstractions;
 using TraininApp.Application.Interfaces;
 using TraininApp.Infrastructure.Persistence;
 
@@ -11,6 +12,7 @@ public sealed class PaymentOutboxProcessor(
 	private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(2);
 	private static readonly TimeSpan ClaimLease = TimeSpan.FromMinutes(2);
 	private const int BatchSize = 20;
+	public const int MaxAttempts = 5;
 
 	protected override async Task ExecuteAsync(CancellationToken stoppingToken)
 	{
@@ -41,6 +43,7 @@ public sealed class PaymentOutboxProcessor(
 		var now = DateTime.UtcNow;
 		var messages = await db.PaymentOutboxMessages
 			.Where(message => message.ProcessedAtUtc == null
+				&& message.DeadLetteredAtUtc == null
 				&& (message.NextAttemptAtUtc == null || message.NextAttemptAtUtc <= now)
 				&& (message.ClaimedAtUtc == null || message.ClaimedAtUtc <= now - ClaimLease))
 			.OrderBy(message => message.CreatedAtUtc)
@@ -64,7 +67,9 @@ public sealed class PaymentOutboxProcessor(
 			{
 				await notifier.NotifyAsync(message.Id, message.MemberId, message.InstallmentId, cancellationToken);
 				message.MarkProcessed(DateTime.UtcNow);
-				await db.SaveChangesAsync(cancellationToken);
+
+				using var ackCts = IrreversibleOperationPolicy.CreateReconciliationTokenSource();
+				await db.SaveChangesAsync(ackCts.Token);
 			}
 			catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
 			{
@@ -72,10 +77,25 @@ public sealed class PaymentOutboxProcessor(
 			}
 			catch (Exception exception)
 			{
-				var retrySeconds = Math.Min(300, Math.Pow(2, Math.Min(message.Attempts, 8)));
-				message.MarkFailed(exception.GetType().Name, DateTime.UtcNow.AddSeconds(retrySeconds));
-				await db.SaveChangesAsync(cancellationToken);
-				logger.LogWarning(exception, "Payment outbox message {OutboxMessageId} delivery failed.", message.Id);
+				using var stateCts = IrreversibleOperationPolicy.CreateReconciliationTokenSource();
+
+				if (message.Attempts >= MaxAttempts)
+				{
+					message.MarkDeadLettered(exception.GetType().Name, DateTime.UtcNow);
+					await db.SaveChangesAsync(stateCts.Token);
+					logger.LogError(
+						exception,
+						"Payment outbox message {OutboxMessageId} moved to DLQ after {Attempts} attempts.",
+						message.Id,
+						message.Attempts);
+				}
+				else
+				{
+					var retrySeconds = Math.Min(300, Math.Pow(2, Math.Min(message.Attempts, 8)));
+					message.MarkFailed(exception.GetType().Name, DateTime.UtcNow.AddSeconds(retrySeconds));
+					await db.SaveChangesAsync(stateCts.Token);
+					logger.LogWarning(exception, "Payment outbox message {OutboxMessageId} delivery failed.", message.Id);
+				}
 			}
 		}
 	}

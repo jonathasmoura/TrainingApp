@@ -9,14 +9,15 @@ namespace TraininApp.Infrastructure.Repositories;
 
 public sealed class PlanRepository(AcademyDbContext db) : Repository<Plan>(db), IPlanRepository
 {
-	public async Task<IReadOnlyList<Plan>> ListAsync(CancellationToken cancellationToken = default) => await db.Plans.AsNoTracking().ToListAsync(cancellationToken);
+	public async Task<IReadOnlyList<Plan>> ListAsync(CancellationToken cancellationToken = default) =>
+		await Db.Plans.AsNoTracking().ToListAsync(cancellationToken);
 
 	public Task<Plan?> GetByIdIncludingInactiveAsync(Guid id, CancellationToken cancellationToken = default) =>
-		db.Plans.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+		Db.Plans.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
 	public async Task<PagedResult<Plan>> ListPagedAsync(int page, int pageSize, bool? active = null, string? search = null, CancellationToken cancellationToken = default)
 	{
-		var query = db.Plans.IgnoreQueryFilters().AsNoTracking();
+		var query = Db.Plans.IgnoreQueryFilters().AsNoTracking();
 		if (active.HasValue) query = query.Where(x => x.Active == active.Value);
 		if (!string.IsNullOrWhiteSpace(search))
 		{
@@ -31,13 +32,13 @@ public sealed class PlanRepository(AcademyDbContext db) : Repository<Plan>(db), 
 	public Task<bool> ExistsByNameAsync(string name, Guid? excludePlanId = null, CancellationToken cancellationToken = default)
 	{
 		var normalizedName = name.Trim().ToLower();
-		var query = db.Plans.IgnoreQueryFilters().Where(x => x.Name.ToLower() == normalizedName);
+		var query = Db.Plans.IgnoreQueryFilters().Where(x => x.Name.ToLower() == normalizedName);
 		if (excludePlanId.HasValue) query = query.Where(x => x.Id != excludePlanId.Value);
 		return query.AnyAsync(cancellationToken);
 	}
 
 	public Task<bool> HasActiveEnrollmentsAsync(Guid planId, CancellationToken cancellationToken = default) =>
-		db.Enrollments.AnyAsync(x => x.PlanId == planId && x.Status == EEnrollmentStatus.Active, cancellationToken);
+		Db.Enrollments.AnyAsync(x => x.PlanId == planId && x.Status == EEnrollmentStatus.Active, cancellationToken);
 
-	public void Remove(Plan plan) => db.Plans.Remove(plan);
+	public void Remove(Plan plan) => Db.Plans.Remove(plan);
 }

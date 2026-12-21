@@ -9,11 +9,12 @@ namespace TraininApp.Infrastructure.Repositories;
 
 public sealed class ProfessionalRepository(AcademyDbContext db) : Repository<Professional>(db), IProfessionalRepository
 {
-	public async Task<IReadOnlyList<Professional>> ListAsync(CancellationToken cancellationToken = default) => await db.Professionals.Where(x => x.Active).AsNoTracking().ToListAsync(cancellationToken);
+	public async Task<IReadOnlyList<Professional>> ListAsync(CancellationToken cancellationToken = default) =>
+		await Db.Professionals.Where(x => x.Active).AsNoTracking().ToListAsync(cancellationToken);
 
 	public async Task<PagedResult<Professional>> ListPagedAsync(int page, int pageSize, bool? active = null, EProfessionalStatus? status = null, string? specialty = null, string? search = null, CancellationToken cancellationToken = default)
 	{
-		var query = db.Professionals.AsNoTracking();
+		var query = Db.Professionals.AsNoTracking();
 		if (active.HasValue) query = query.Where(x => x.Active == active.Value);
 		if (status.HasValue) query = query.Where(x => x.Status == status.Value);
 		if (!string.IsNullOrWhiteSpace(specialty))
@@ -34,7 +35,7 @@ public sealed class ProfessionalRepository(AcademyDbContext db) : Repository<Pro
 	public Task<bool> ExistsByTaxIdAsync(string taxId, Guid? excludeProfessionalId = null, CancellationToken cancellationToken = default)
 	{
 		var normalizedTaxId = taxId.Trim().ToLower();
-		var query = db.Professionals.Where(x => x.TaxId.ToLower() == normalizedTaxId);
+		var query = Db.Professionals.Where(x => x.TaxId.ToLower() == normalizedTaxId);
 		if (excludeProfessionalId.HasValue) query = query.Where(x => x.Id != excludeProfessionalId.Value);
 		return query.AnyAsync(cancellationToken);
 	}
@@ -42,16 +43,16 @@ public sealed class ProfessionalRepository(AcademyDbContext db) : Repository<Pro
 	public Task<bool> ExistsByLicenseNumberAsync(string licenseNumber, Guid? excludeProfessionalId = null, CancellationToken cancellationToken = default)
 	{
 		var normalizedLicenseNumber = licenseNumber.Trim().ToLower();
-		var query = db.Professionals.Where(x => x.LicenseNumber.ToLower() == normalizedLicenseNumber);
+		var query = Db.Professionals.Where(x => x.LicenseNumber.ToLower() == normalizedLicenseNumber);
 		if (excludeProfessionalId.HasValue) query = query.Where(x => x.Id != excludeProfessionalId.Value);
 		return query.AnyAsync(cancellationToken);
 	}
 
-	public Task<bool> HasActiveWorkoutPlansAsync(Guid professionalId, CancellationToken cancellationToken = default) => db.WorkoutPlans.AnyAsync(x => x.ProfessionalId == professionalId && x.Active, cancellationToken);
+	public Task<bool> HasActiveWorkoutPlansAsync(Guid professionalId, CancellationToken cancellationToken = default) =>
+		Db.WorkoutPlans.AnyAsync(x => x.ProfessionalId == professionalId && x.Active, cancellationToken);
 
-	public void Remove(Professional professional) => db.Professionals.Remove(professional);
+	public void Remove(Professional professional) => Db.Professionals.Remove(professional);
 
 	public Task<Professional?> GetByIdIncludingInactiveAsync(Guid id, CancellationToken cancellationToken = default) =>
-		db.Professionals.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
-
+		Db.Professionals.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 }

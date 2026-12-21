@@ -896,6 +896,9 @@ namespace TraininApp.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("DeadLetteredAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<Guid>("InstallmentId")
                         .HasColumnType("uniqueidentifier");
 
@@ -920,7 +923,7 @@ namespace TraininApp.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ProcessedAtUtc", "NextAttemptAtUtc", "ClaimedAtUtc", "CreatedAtUtc");
+                    b.HasIndex("ProcessedAtUtc", "DeadLetteredAtUtc", "NextAttemptAtUtc", "ClaimedAtUtc", "CreatedAtUtc");
 
                     b.ToTable("PaymentOutboxMessages");
                 });

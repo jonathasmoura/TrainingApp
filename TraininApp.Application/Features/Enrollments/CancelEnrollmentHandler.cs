@@ -1,13 +1,11 @@
-using Microsoft.EntityFrameworkCore;
 using TraininApp.Application.Abstractions;
 using TraininApp.Application.Common;
 using TraininApp.Application.Dtos;
 using TraininApp.Application.Exceptions;
+using TraininApp.Application.Features.Enrollments;
 using TraininApp.Application.Interfaces;
 using TraininApp.Domain.Common;
 using TraininApp.Domain.Interfaces;
-
-namespace TraininApp.Application.Features.Enrollments;
 
 public sealed class CancelEnrollmentHandler(
 	IEnrollmentRepository enrollmentRepository,
@@ -21,6 +19,7 @@ public sealed class CancelEnrollmentHandler(
 {
 	public async Task<Result<EnrollmentDto>> Handle(CancelEnrollmentCommand command, CancellationToken cancellationToken)
 	{
+		// Fase 1: Leituras iniciais — honram RequestAborted
 		var enrollment = await enrollmentRepository.GetWithInstallmentsAsync(command.EnrollmentId, cancellationToken);
 		if (enrollment is null)
 			return Result<EnrollmentDto>.Failure("Enrollment.NotFound", "Matrícula não encontrada.");
@@ -38,12 +37,17 @@ public sealed class CancelEnrollmentHandler(
 			return Result<EnrollmentDto>.Failure("Member.NotFound", "Membro não encontrado.");
 
 		var todayLocal = unit.GetLocalDate(timeProvider.GetUtcNow());
+		var commitTimeout = ((IIrreversibleCommand)command).CommitTimeout;
 
 		try
 		{
 			enrollmentDomainService.CancelEnrollment(enrollment, plan, todayLocal);
-			await timelineService.AddEnrollmentCancelledAsync(member.Id, enrollment.Id, cancellationToken);
-			await unitOfWork.SaveChangesAsync(cancellationToken);
+
+			// Ponto de não retorno atingido: commit protegido com timeout da aplicação
+			using var commitCts = IrreversibleOperationPolicy.CreateCommitTokenSource(commitTimeout);
+
+			await timelineService.AddEnrollmentCancelledAsync(member.Id, enrollment.Id, commitCts.Token);
+			await unitOfWork.SaveChangesAsync(commitCts.Token);
 
 			return Result<EnrollmentDto>.Success(EnrollmentDtoMapper.ToDto(enrollment, member, plan, unit));
 		}
@@ -57,4 +61,3 @@ public sealed class CancelEnrollmentHandler(
 		}
 	}
 }
-

@@ -18,6 +18,7 @@ public sealed class PaymentOutboxMessage
 	public DateTime CreatedAtUtc { get; private set; }
 	public DateTime? ClaimedAtUtc { get; private set; }
 	public DateTime? ProcessedAtUtc { get; private set; }
+	public DateTime? DeadLetteredAtUtc { get; private set; }
 	public DateTime? NextAttemptAtUtc { get; private set; }
 	public int Attempts { get; private set; }
 	public string? LastError { get; private set; }
@@ -34,6 +35,7 @@ public sealed class PaymentOutboxMessage
 	{
 		ClaimedAtUtc = null;
 		ProcessedAtUtc = processedAtUtc;
+		DeadLetteredAtUtc = null;
 		NextAttemptAtUtc = null;
 		LastError = null;
 	}
@@ -43,5 +45,25 @@ public sealed class PaymentOutboxMessage
 		ClaimedAtUtc = null;
 		NextAttemptAtUtc = nextAttemptAtUtc;
 		LastError = error;
+	}
+
+	public void MarkDeadLettered(string error, DateTime deadLetteredAtUtc)
+	{
+		ClaimedAtUtc = null;
+		DeadLetteredAtUtc = deadLetteredAtUtc;
+		NextAttemptAtUtc = null;
+		LastError = error;
+	}
+
+	public void RequeueFromDeadLetter()
+	{
+		if (DeadLetteredAtUtc is null)
+			return;
+
+		DeadLetteredAtUtc = null;
+		ClaimedAtUtc = null;
+		NextAttemptAtUtc = null;
+		Attempts = 0;
+		LastError = null;
 	}
 }
