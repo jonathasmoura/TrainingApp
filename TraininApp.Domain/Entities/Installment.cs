@@ -103,4 +103,14 @@ public sealed class Installment : BaseEntity
 		DueDate = DueDate.AddDays(days);
 		UpdatedAt = DateTime.UtcNow;
 	}
+
+	public bool MarkAsOverdue(DateOnly currentLocalDate, DateTime utcNow)
+	{
+		if (Status != EInstallmentStatus.Pending || DueDate >= currentLocalDate)
+			return false;
+
+		Status = EInstallmentStatus.Overdue;
+		UpdatedAt = utcNow;
+		return true;
+	}
 }
