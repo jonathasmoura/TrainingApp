@@ -22,4 +22,17 @@ public sealed class AcademyUnitRepository(AcademyDbContext db) : IAcademyUnitRep
 	public void Add(AcademyUnit entity) => db.AcademyUnits.Add(entity);
 
 	public void Update(AcademyUnit entity) => db.AcademyUnits.Update(entity);
+
+	public async Task<IReadOnlyDictionary<Guid, AcademyUnit>> GetByIdsAsync(IEnumerable<Guid> ids, CancellationToken cancellationToken = default)
+	{
+		var distinctIds = ids.Distinct().ToArray();
+		if (distinctIds.Length == 0)
+			return new Dictionary<Guid, AcademyUnit>();
+
+		return await db.AcademyUnits
+			.IgnoreQueryFilters()
+			.AsNoTracking()
+			.Where(x => distinctIds.Contains(x.Id))
+			.ToDictionaryAsync(x => x.Id, cancellationToken);
+	}
 }

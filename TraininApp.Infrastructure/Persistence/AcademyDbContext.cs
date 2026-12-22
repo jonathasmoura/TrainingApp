@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 using System.Linq.Expressions;
 using TraininApp.Application.Interfaces;
 using TraininApp.Domain.Common;
@@ -75,6 +74,7 @@ public sealed class AcademyDbContext(
 		b.Entity<Member>().Property(x => x.GuardianName).HasMaxLength(150);
 		b.Entity<Member>().Property(x => x.GuardianTaxId).HasMaxLength(14);
 		b.Entity<Member>().HasOne<AcademyUnit>().WithMany().HasForeignKey(x => x.HomeUnitId).OnDelete(DeleteBehavior.Restrict);
+		b.Entity<Member>().HasOne<ApplicationUser>().WithOne().HasForeignKey<Member>(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
 
 		b.Entity<Professional>().HasIndex(x => x.TaxId).IsUnique().HasFilter("[Active] = 1");
 		b.Entity<Professional>().HasIndex(x => x.LicenseNumber).IsUnique().HasFilter("[Active] = 1");
