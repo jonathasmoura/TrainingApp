@@ -57,7 +57,7 @@ public static class DependencyInjection
 		services.AddScoped<IPaymentOutboxDeadLetterStore, PaymentOutboxDeadLetterStore>();
 		services.AddScoped<IOutboxAuditService, OutboxAuditService>();
 		services.AddScoped<IDelinquencyAuditService, DelinquencyAuditService>();
-
+		services.AddScoped<IUnitReportReadRepository, UnitReportReadRepository>();
 
 
 
