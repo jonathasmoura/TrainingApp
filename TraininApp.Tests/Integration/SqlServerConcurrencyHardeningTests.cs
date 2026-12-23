@@ -255,7 +255,7 @@ public sealed class SqlServerConcurrencyHardeningTests
 				await using var db = new AcademyDbContext(options);
 				var repo = new TraininApp.Infrastructure.Repositories.WorkoutPlanRepository(db, TimeProvider.System);
 				var uow = new TraininApp.Infrastructure.Persistence.UnitOfWork(db);
-				var timeline = new TimelineService(db);
+				var timeline = new TimelineService(db, TimeProvider.System);
 				var domainService = new WorkoutPlanDomainService();
 				var handler = new TraininApp.Application.Features.WorkoutPlans.CreateWorkoutPlanHandler(repo, domainService, timeline, uow, TimeProvider.System);
 

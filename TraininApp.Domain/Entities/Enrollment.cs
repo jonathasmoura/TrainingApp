@@ -97,6 +97,20 @@ public sealed class Enrollment : BaseEntity
 		UpdatedAt = DateTime.UtcNow;
 	}
 
+	/// <summary>
+	/// Encerra deterministicamente uma matrícula ativa caso sua data de término seja anterior à data local da unidade.
+	/// Fechar a matrícula não cancela nem altera parcelas abertas (Installments); obrigações financeiras seguem o fluxo normal.
+	/// </summary>
+	public bool CloseIfExpired(DateOnly currentLocalDate, DateTime utcNow)
+	{
+		if (Status != EEnrollmentStatus.Active || EndDate >= currentLocalDate)
+			return false;
+
+		Status = EEnrollmentStatus.Closed;
+		UpdatedAt = utcNow;
+		return true;
+	}
+
 	public void Cancel()
 	{
 		if (Status is not (EEnrollmentStatus.Active or EEnrollmentStatus.Frozen))

@@ -314,6 +314,8 @@ public sealed class UnitCheckInsIntegrationTests : IAsyncLifetime
 
 		public Task<PagedResult<TimelineEntryDto>> GetProfessionalTimelineAsync(Guid professionalId, DateTime? fromUtc, DateTime? toUtc, string? eventType, int page, int pageSize, CancellationToken cancellationToken)
 			=> throw new NotSupportedException();
+		public Task AddEnrollmentClosedAsync(Guid memberId, Guid enrollmentId, CancellationToken cancellationToken)
+	=> Task.CompletedTask;
 	}
 
 	private sealed class RelationalCheckInWebApplicationFactory(string connectionString) : WebApplicationFactory<Program>

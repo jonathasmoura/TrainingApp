@@ -191,6 +191,7 @@ builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddScoped<IPaymentNotifier, SignalRPaymentNotifier>();
 builder.Services.AddHostedService<PaymentOutboxProcessor>();
 builder.Services.AddHostedService<InstallmentDelinquencyProcessor>();
+builder.Services.AddHostedService<EnrollmentExpirationProcessor>();
 
 var app = builder.Build();
 
