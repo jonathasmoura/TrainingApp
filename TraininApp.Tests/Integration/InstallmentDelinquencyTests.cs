@@ -65,7 +65,7 @@ public sealed class InstallmentDelinquencyTests : IAsyncLifetime
 			SecurityStamp = Guid.NewGuid().ToString("N")
 		};
 		var member = new Member(memberUserId, "Aluno Teste", "12345678901", new DateOnly(1990, 1, 1), homeUnitId: unit.Id);
-		member.SignParQ();
+		member.SignParQ(DateTime.UtcNow);
 
 		var plan = new Plan("Plano Mensal Teste", 200m, 0m, 1, 5);
 		var enrollment = new Enrollment(member.Id, plan.Id, unit.Id, new DateOnly(2026, 11, 1), new DateOnly(2027, 2, 1), 200m);

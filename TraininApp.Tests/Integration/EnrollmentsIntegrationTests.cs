@@ -21,7 +21,7 @@ public sealed class EnrollmentsIntegrationTests(CustomWebApplicationFactory fact
 	{
 		var memberUserId = Guid.CreateVersion7();
 		var member = new Member(memberUserId, "Aluno Matriculado", $"ENR-{Guid.NewGuid():N}"[..14], new DateOnly(1995, 5, 10));
-		member.SignParQ();
+		member.SignParQ(DateTime.UtcNow);
 
 		var plan = new Plan($"Plano Semestral {Guid.NewGuid():N}", monthlyBaseAmount: 200m, enrollmentFee: 50m, durationMonths: 6, daysPerWeek: 5);
 		var startDate = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -76,7 +76,7 @@ public sealed class EnrollmentsIntegrationTests(CustomWebApplicationFactory fact
 	public async Task CreateSecondOngoingEnrollmentForSameMember_ReturnsConflict()
 	{
 		var member = new Member(Guid.CreateVersion7(), "Aluno Duplicado", $"DUP-{Guid.NewGuid():N}"[..14], new DateOnly(1992, 3, 15));
-		member.SignParQ();
+		member.SignParQ(DateTime.UtcNow);
 		var plan = new Plan($"Plano Mensal {Guid.NewGuid():N}", 150m, 0m, 1, 3);
 
 		using (var scope = factory.Services.CreateScope())
@@ -103,7 +103,7 @@ public sealed class EnrollmentsIntegrationTests(CustomWebApplicationFactory fact
 		var noParQMember = new Member(Guid.CreateVersion7(), "Sem ParQ", $"NPQ-{Guid.NewGuid():N}"[..14], new DateOnly(1990, 1, 1));
 		var minorBirthDate = DateOnly.FromDateTime(DateTime.UtcNow.AddYears(-16));
 		var minorNoGuardian = new Member(Guid.CreateVersion7(), "Menor Sem Responsavel", $"MNR-{Guid.NewGuid():N}"[..14], minorBirthDate);
-		minorNoGuardian.SignParQ();
+		minorNoGuardian.SignParQ(DateTime.UtcNow);
 
 		var plan = new Plan($"Plano Regra {Guid.NewGuid():N}", 120m, 0m, 1, 3);
 
@@ -131,10 +131,10 @@ public sealed class EnrollmentsIntegrationTests(CustomWebApplicationFactory fact
 	{
 		var memberAUserId = Guid.CreateVersion7();
 		var memberA = new Member(memberAUserId, "Aluno A", $"MRA-{Guid.NewGuid():N}"[..14], new DateOnly(1994, 8, 20));
-		memberA.SignParQ();
+		memberA.SignParQ(DateTime.UtcNow);
 
 		var memberB = new Member(Guid.CreateVersion7(), "Aluno B", $"MRB-{Guid.NewGuid():N}"[..14], new DateOnly(1993, 4, 12));
-		memberB.SignParQ();
+		memberB.SignParQ(DateTime.UtcNow);
 
 		var plan = new Plan($"Plano IDOR {Guid.NewGuid():N}", 180m, 0m, 3, 5);
 		var enrollmentB = new Enrollment(memberB.Id, plan.Id, AcademyUnit.DefaultHeadquartersId, DateOnly.FromDateTime(DateTime.UtcNow), DateOnly.FromDateTime(DateTime.UtcNow.AddMonths(3)), 180m);
@@ -182,7 +182,7 @@ public sealed class EnrollmentsIntegrationTests(CustomWebApplicationFactory fact
 	{
 		var memberUserId = Guid.CreateVersion7();
 		var member = new Member(memberUserId, "Aluno Consulta", $"LST-{Guid.NewGuid():N}"[..14], new DateOnly(1991, 2, 10));
-		member.SignParQ();
+		member.SignParQ(DateTime.UtcNow);
 		var plan = new Plan($"Plano Lista {Guid.NewGuid():N}", 210m, 20m, 2, 4);
 
 		using (var scope = factory.Services.CreateScope())

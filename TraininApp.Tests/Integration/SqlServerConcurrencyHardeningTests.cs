@@ -79,7 +79,7 @@ public sealed class SqlServerConcurrencyHardeningTests
 			});
 
 			var member = new Member(memberUserId, "Aluno SQL Server", "12345678909", new DateOnly(1995, 1, 1));
-			member.SignParQ();
+			member.SignParQ(DateTime.UtcNow);
 			var plan = new Plan("Plano SQL Concurrency", 200m, 0m, 1, 5);
 			var start = DateOnly.FromDateTime(DateTime.UtcNow);
 			var enrollment = new Enrollment(member.Id, plan.Id, AcademyUnit.DefaultHeadquartersId, start, start.AddMonths(1), 200m);
@@ -226,7 +226,7 @@ public sealed class SqlServerConcurrencyHardeningTests
 					new ApplicationUser { Id = professionalUserId, UserName = $"wp-p-{professionalUserId:N}@t.local", NormalizedUserName = $"WP-P-{professionalUserId:N}@T.LOCAL", Email = $"wp-p-{professionalUserId:N}@t.local", NormalizedEmail = $"WP-P-{professionalUserId:N}@T.LOCAL", SecurityStamp = Guid.NewGuid().ToString() });
 
 				var member = new Member(memberUserId, "Aluno Concorrência Treino", "33344455566", new DateOnly(1994, 6, 10));
-				member.SignParQ();
+				member.SignParQ(DateTime.UtcNow);
 
 				var professional = new Professional(professionalUserId, "Prof Concorrência Treino", "77788899900", "CREF-777888", DateOnly.FromDateTime(DateTime.UtcNow.AddYears(1)), "Força");
 				var plan = new Plan("Plano SQL Treino", 180m, 0m, 1, 5);

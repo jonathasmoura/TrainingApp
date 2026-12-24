@@ -230,7 +230,7 @@ public sealed class UnitCheckInsIntegrationTests : IAsyncLifetime
 		};
 
 		var member = new Member(memberUserId, $"Aluno CheckIn {Guid.NewGuid():N}", $"CHK-{Guid.NewGuid():N}"[..14], new DateOnly(1992, 8, 20), homeUnitId: homeUnit.Id);
-		member.SignParQ();
+		member.SignParQ(DateTime.UtcNow);
 
 		var plan = new Plan($"Plano {scope} {Guid.NewGuid():N}", monthlyBaseAmount: 190m, enrollmentFee: 0m, durationMonths: 3, daysPerWeek: 5, accessScope: scope);
 		var todayLocal = homeUnit.GetLocalDate(DateTimeOffset.UtcNow);
@@ -316,9 +316,12 @@ public sealed class UnitCheckInsIntegrationTests : IAsyncLifetime
 			=> throw new NotSupportedException();
 		public Task AddEnrollmentClosedAsync(Guid memberId, Guid enrollmentId, CancellationToken cancellationToken)
 	=> Task.CompletedTask;
+
+		public Task AddParQRenewedAsync(Guid memberId, Guid memberUserId, Guid? performedByUserId, CancellationToken cancellationToken)
+			=> Task.CompletedTask;
 	}
 
-	private sealed class RelationalCheckInWebApplicationFactory(string connectionString) : WebApplicationFactory<Program>
+	internal sealed class RelationalCheckInWebApplicationFactory(string connectionString) : WebApplicationFactory<Program>
 	{
 		protected override void ConfigureWebHost(IWebHostBuilder builder)
 		{

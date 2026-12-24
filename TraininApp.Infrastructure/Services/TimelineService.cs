@@ -98,4 +98,29 @@ public sealed class TimelineService(AcademyDbContext dbContext, TimeProvider tim
 		if (!string.IsNullOrWhiteSpace(eventType)) query = query.Where(item => item.EventType == eventType);
 		return query;
 	}
+
+	public Task AddParQRenewedAsync(Guid memberId, Guid? performedByUserId, CancellationToken cancellationToken)
+	{
+		var description = performedByUserId.HasValue
+			? $"O questionário PAR-Q do membro foi renovado por '{performedByUserId.Value}'."
+			: "O questionário PAR-Q do membro foi renovado.";
+
+		return AddAsync(
+			new TimelineEntry(memberId, null, "ParQRenewed", "PAR-Q renovado", description, UtcNow, memberId, "Member"),
+			cancellationToken);
+	}
+
+	public Task AddParQRenewedAsync(Guid memberId, Guid memberUserId, Guid? performedByUserId, CancellationToken cancellationToken)
+	{
+		var description = performedByUserId switch
+		{
+			null => "O questionário PAR-Q do membro foi renovado.",
+			var actor when actor == memberUserId => $"O questionário PAR-Q foi renovado pelo próprio membro (UserId: '{actor}').",
+			var actor => $"O questionário PAR-Q do membro foi renovado pelo operador/administrador (UserId: '{actor}')."
+		};
+
+		return AddAsync(
+			new TimelineEntry(memberId, null, "ParQRenewed", "PAR-Q renovado", description, UtcNow, memberId, "Member"),
+			cancellationToken);
+	}
 }

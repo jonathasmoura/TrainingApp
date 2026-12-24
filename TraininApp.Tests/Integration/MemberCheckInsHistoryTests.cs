@@ -86,7 +86,7 @@ public sealed class MemberCheckInsHistoryTests(CustomWebApplicationFactory facto
 	{
 		var memberUserId = Guid.CreateVersion7();
 		var member = new Member(memberUserId, $"Aluno CheckIn {Guid.NewGuid():N}", $"CHK-{Guid.NewGuid():N}"[..14], new DateOnly(1995, 4, 10));
-		member.SignParQ();
+		member.SignParQ(DateTime.UtcNow);
 
 		var plan = new Plan($"Plano CheckIn {Guid.NewGuid():N}", monthlyBaseAmount: 150m, enrollmentFee: 0m, durationMonths: 1, daysPerWeek: 5);
 		var firstUtc = new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);

@@ -1,4 +1,4 @@
 namespace TraininApp.Domain.Common;
 
-public sealed class DomainException(string message) : Exception(message);
+public class DomainException(string message) : Exception(message);
 

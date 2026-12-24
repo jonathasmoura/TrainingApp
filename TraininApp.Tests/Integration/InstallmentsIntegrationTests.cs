@@ -204,7 +204,7 @@ public sealed class InstallmentsIntegrationTests(CustomWebApplicationFactory fac
 	{
 		var memberUserId = Guid.CreateVersion7();
 		var member = new Member(memberUserId, $"Aluno Parcela {Guid.NewGuid():N}", $"INS-{Guid.NewGuid():N}"[..14], new DateOnly(1994, 6, 15));
-		member.SignParQ();
+		member.SignParQ(DateTime.UtcNow);
 
 		var plan = new Plan($"Plano Parcela {Guid.NewGuid():N}", monthlyBaseAmount: 180m, enrollmentFee: 20m, durationMonths: 2, daysPerWeek: 5);
 		var startDate = DateOnly.FromDateTime(DateTime.UtcNow);

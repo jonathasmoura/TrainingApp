@@ -72,7 +72,7 @@ public sealed class WorkoutPlansIntegrationTests(CustomWebApplicationFactory fac
 	{
 		var (frozenMember, professional, exerciseA, _) = await SeedEligibleMemberProfessionalAndExercisesAsync(freezeEnrollment: true);
 		var memberWithoutEnrollment = new Member(Guid.CreateVersion7(), "Sem Matrícula", $"NOE-{Guid.NewGuid():N}"[..14], new DateOnly(1994, 4, 4));
-		memberWithoutEnrollment.SignParQ();
+		memberWithoutEnrollment.SignParQ(DateTime.UtcNow);
 
 		using (var scope = factory.Services.CreateScope())
 		{
@@ -176,7 +176,7 @@ public sealed class WorkoutPlansIntegrationTests(CustomWebApplicationFactory fac
 	{
 		var (memberA, professional, exerciseA, _) = await SeedEligibleMemberProfessionalAndExercisesAsync();
 		var otherMember = new Member(Guid.CreateVersion7(), "Outro Aluno", $"OTH-{Guid.NewGuid():N}"[..14], new DateOnly(1996, 8, 20));
-		otherMember.SignParQ();
+		otherMember.SignParQ(DateTime.UtcNow);
 
 		using (var scope = factory.Services.CreateScope())
 		{
@@ -297,7 +297,7 @@ public sealed class WorkoutPlansIntegrationTests(CustomWebApplicationFactory fac
 		var (_, _, exerciseA, exerciseB) = await SeedEligibleMemberProfessionalAndExercisesAsync();
 		var today = DateOnly.FromDateTime(DateTime.UtcNow);
 		var member = new Member(Guid.CreateVersion7(), "Aluno Update Expirado", $"UPE-{Guid.NewGuid():N}"[..14], new DateOnly(1993, 7, 12));
-		member.SignParQ();
+		member.SignParQ(DateTime.UtcNow);
 		var expiringProfessional = new Professional(
 		Guid.CreateVersion7(),
 		"Prof Licença Curta",
@@ -473,7 +473,7 @@ public sealed class WorkoutPlansIntegrationTests(CustomWebApplicationFactory fac
 	bool freezeEnrollment = false)
 	{
 		var member = new Member(Guid.CreateVersion7(), "Aluno Treino", $"TRN-{Guid.NewGuid():N}"[..14], new DateOnly(1993, 7, 12));
-		member.SignParQ();
+		member.SignParQ(DateTime.UtcNow);
 		var professional = new Professional(
 		Guid.CreateVersion7(),
 		"Treinador Silva",

@@ -201,7 +201,7 @@ public sealed class UnitExecutiveReportsTests : IAsyncLifetime
 			SecurityStamp = Guid.NewGuid().ToString("N")
 		};
 		var member = new Member(userId, $"Aluno {userId:N}"[..20], $"{Random.Shared.Next(100000000, 999999999)}{Random.Shared.Next(10, 99)}", new DateOnly(1993, 4, 15), homeUnitId: homeUnitId);
-		member.SignParQ();
+		member.SignParQ(DateTime.UtcNow);
 		return member;
 	}
 

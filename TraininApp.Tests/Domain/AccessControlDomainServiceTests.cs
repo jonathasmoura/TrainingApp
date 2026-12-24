@@ -250,7 +250,7 @@ public sealed class AccessControlDomainServiceTests
 	private static Member CreateMember(Guid homeUnitId)
 	{
 		var member = new Member(Guid.CreateVersion7(), "João da Silva", $"987654321{Random.Shared.Next(10, 99)}", new DateOnly(1995, 5, 10), homeUnitId: homeUnitId);
-		member.SignParQ();
+		member.SignParQ(DateTime.UtcNow);
 		return member;
 	}
 	private static Plan CreatePlan(EPlanAccessScope accessScope)

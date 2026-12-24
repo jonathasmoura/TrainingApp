@@ -75,7 +75,7 @@ public sealed class UnitCheckInsController(
 		{
 			"unit_not_found" or "member_not_found" or "plan_not_found" => StatusCodes.Status404NotFound,
 			"duplicate_check_in" => StatusCodes.Status409Conflict,
-			"member_not_eligible" or "enrollment_not_eligible" or "access_denied_by_rule" => StatusCodes.Status422UnprocessableEntity,
+			"member_not_eligible" or "member_parq_invalid" or "enrollment_not_eligible" or "access_denied_by_rule" => StatusCodes.Status422UnprocessableEntity,
 			_ => StatusCodes.Status400BadRequest
 		};
 
