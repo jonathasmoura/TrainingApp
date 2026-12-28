@@ -1,11 +1,12 @@
-using Microsoft.OpenApi;
-using Microsoft.AspNetCore.Mvc;
 using FluentValidation;
-using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.OpenApi;
 using System.Reflection;
+using System.Threading.RateLimiting;
 using TraininApp.API.Extensions;
-using TraininApp.API.Realtime;
+using TraininApp.API.HealthChecks;
 using TraininApp.API.Options;
+using TraininApp.API.Realtime;
 using TraininApp.API.Swagger;
 using TraininApp.Application.Interfaces;
 using TraininApp.Infrastructure;
@@ -192,6 +193,18 @@ builder.Services.AddScoped<IPaymentNotifier, SignalRPaymentNotifier>();
 builder.Services.AddHostedService<PaymentOutboxProcessor>();
 builder.Services.AddHostedService<InstallmentDelinquencyProcessor>();
 builder.Services.AddHostedService<EnrollmentExpirationProcessor>();
+builder.Services.AddOptions<OutboxHealthOptions>()
+	.BindConfiguration(OutboxHealthOptions.SectionName)
+	.Validate(o => o.MaxStalePendingCount >= 0, "MaxStalePendingCount must be non-negative.")
+	.Validate(o => o.MaxPendingAgeMinutes > 0, "MaxPendingAgeMinutes must be positive.")
+	.Validate(o => o.MaxDeadLetterWarningCount >= 0, "MaxDeadLetterWarningCount must be non-negative.")
+	.Validate(o => o.ProbeTimeoutSeconds > 0, "ProbeTimeoutSeconds must be positive.")
+	.ValidateOnStart();
+
+builder.Services.AddHealthChecks()
+	.AddCheck("self", () => Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Healthy("Process is alive."), tags: ["live"])
+	.AddCheck<DatabaseHealthCheck>("database", tags: ["ready"])
+	.AddCheck<PaymentOutboxHealthCheck>("payment_outbox", tags: ["ready"]);
 
 var app = builder.Build();
 
@@ -278,6 +291,17 @@ app.UseAuthorization();
 app.UseRateLimiter();
 app.MapControllers();
 app.MapHub<PaymentsHub>("/hubs/payments").RequireAuthorization();
+app.MapHealthChecks("/health/live", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+	Predicate = check => check.Tags.Contains("live"),
+	ResponseWriter = SanitizedHealthCheckResponseWriter.WriteAsync
+}).AllowAnonymous();
+
+app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+	Predicate = check => check.Tags.Contains("ready"),
+	ResponseWriter = SanitizedHealthCheckResponseWriter.WriteAsync
+}).AllowAnonymous();
 
 app.Run();
 
