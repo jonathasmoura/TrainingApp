@@ -140,7 +140,8 @@ builder.Services.AddSwaggerGen(options =>
 		(Name: "exercises", Title: "Exercícios"),
 		(Name: "installments", Title: "Parcelas"),
 		(Name: "workout-plans", Title: "Fichas de treino"),
-		(Name: "timeline", Title: "Timeline")
+		(Name: "timeline", Title: "Timeline"),
+		(Name: "academy-units", Title: "Unidades")
 	};
 
 	foreach (var definition in definitions)
@@ -157,7 +158,8 @@ builder.Services.AddSwaggerGen(options =>
 			"installments" => "Funcionalidades de consulta de parcelas pendentes e registro de pagamentos.",
 			"workout-plans" => "Funcionalidades de criação, consulta e atualização das fichas de treino dos membros.",
 			"timeline" => "Histórico de atividades relacionadas a membros e profissionais, incluindo matrículas, fichas de treino e pagamentos.",
-			_ => "Funcionalidades da aplicação de gerenciamento da academia."
+			"academy-units" => "Funcionalidades de cadastro, consulta, atualização e ativação/desativação das unidades da academia.",
+			_ => "Funcionalidades da aplicação de gerenciamento da academia.",
 		};
 
 		options.SwaggerDoc(definition.Name, new OpenApiInfo
@@ -211,78 +213,79 @@ app.UseForwardedHeaders();
 
 app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
 {
-var exception = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;
-if (exception is ValidationException validationException)
-{
-context.Response.StatusCode = StatusCodes.Status400BadRequest;
-context.Response.ContentType = "application/problem+json";
-var errors = validationException.Errors.GroupBy(x => x.PropertyName).ToDictionary(x => x.Key, x => x.Select(error => error.ErrorMessage).ToArray());
-await context.Response.WriteAsJsonAsync(new ValidationProblemDetails(errors)
-{
-Status = StatusCodes.Status400BadRequest,
-Title = "A requisição contém dados inválidos.",
-Instance = context.Request.Path
-});
-return;
-}
+	var exception = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;
+	if (exception is ValidationException validationException)
+	{
+		context.Response.StatusCode = StatusCodes.Status400BadRequest;
+		context.Response.ContentType = "application/problem+json";
+		var errors = validationException.Errors.GroupBy(x => x.PropertyName).ToDictionary(x => x.Key, x => x.Select(error => error.ErrorMessage).ToArray());
+		await context.Response.WriteAsJsonAsync(new ValidationProblemDetails(errors)
+		{
+			Status = StatusCodes.Status400BadRequest,
+			Title = "A requisição contém dados inválidos.",
+			Instance = context.Request.Path
+		});
+		return;
+	}
 
-if (exception is TraininApp.Application.Exceptions.ConcurrencyConflictException)
-{
-context.Response.StatusCode = StatusCodes.Status409Conflict;
-context.Response.ContentType = "application/problem+json";
-await context.Response.WriteAsJsonAsync(new ProblemDetails
-{
-Status = StatusCodes.Status409Conflict,
-Title = "concurrency_conflict",
-Detail = "O registro foi atualizado por outra operação. Recarregue os dados e tente novamente.",
-Instance = context.Request.Path
-}, options: null, contentType: "application/problem+json");
-return;
-}
+	if (exception is TraininApp.Application.Exceptions.ConcurrencyConflictException)
+	{
+		context.Response.StatusCode = StatusCodes.Status409Conflict;
+		context.Response.ContentType = "application/problem+json";
+		await context.Response.WriteAsJsonAsync(new ProblemDetails
+		{
+			Status = StatusCodes.Status409Conflict,
+			Title = "concurrency_conflict",
+			Detail = "O registro foi atualizado por outra operação. Recarregue os dados e tente novamente.",
+			Instance = context.Request.Path
+		}, options: null, contentType: "application/problem+json");
+		return;
+	}
 
-if (exception is TraininApp.Application.Exceptions.UniqueConstraintViolationException)
-{
-context.Response.StatusCode = StatusCodes.Status409Conflict;
-context.Response.ContentType = "application/problem+json";
-await context.Response.WriteAsJsonAsync(new ProblemDetails
-{
-Status = StatusCodes.Status409Conflict,
-Title = "unique_constraint_conflict",
-Detail = "Já existe um registro ativo conflitante com os dados informados.",
-Instance = context.Request.Path
-}, options: null, contentType: "application/problem+json");
-return;
-}
+	if (exception is TraininApp.Application.Exceptions.UniqueConstraintViolationException)
+	{
+		context.Response.StatusCode = StatusCodes.Status409Conflict;
+		context.Response.ContentType = "application/problem+json";
+		await context.Response.WriteAsJsonAsync(new ProblemDetails
+		{
+			Status = StatusCodes.Status409Conflict,
+			Title = "unique_constraint_conflict",
+			Detail = "Já existe um registro ativo conflitante com os dados informados.",
+			Instance = context.Request.Path
+		}, options: null, contentType: "application/problem+json");
+		return;
+	}
 
-context.Response.StatusCode = StatusCodes.Status500InternalServerError;
-await context.Response.WriteAsJsonAsync(new ProblemDetails { Status = StatusCodes.Status500InternalServerError, Title = "Ocorreu um erro interno." });
+	context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+	await context.Response.WriteAsJsonAsync(new ProblemDetails { Status = StatusCodes.Status500InternalServerError, Title = "Ocorreu um erro interno." });
 }));
 
 app.UseStatusCodePages();
 
 await using (var scope = app.Services.CreateAsyncScope())
 {
-await scope.ServiceProvider.GetRequiredService<DatabaseSeeder>().SeedAsync(app.Lifetime.ApplicationStopping);
+	await scope.ServiceProvider.GetRequiredService<DatabaseSeeder>().SeedAsync(app.Lifetime.ApplicationStopping);
 }
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
-app.MapOpenApi();
-app.UseSwagger();
-app.UseSwaggerUI(options =>
-{
-options.SwaggerEndpoint("/swagger/auth/swagger.json", "Autenticação");
-options.SwaggerEndpoint("/swagger/users/swagger.json", "Usuários");
-options.SwaggerEndpoint("/swagger/members/swagger.json", "Membros");
-options.SwaggerEndpoint("/swagger/professionals/swagger.json", "Profissionais");
-options.SwaggerEndpoint("/swagger/plans/swagger.json", "Planos");
-options.SwaggerEndpoint("/swagger/enrollments/swagger.json", "Matrículas");
-options.SwaggerEndpoint("/swagger/exercises/swagger.json", "Exercícios");
-options.SwaggerEndpoint("/swagger/installments/swagger.json", "Parcelas");
-options.SwaggerEndpoint("/swagger/workout-plans/swagger.json", "Fichas de treino");
-options.SwaggerEndpoint("/swagger/timeline/swagger.json", "Timeline");
-});
+	app.MapOpenApi();
+	app.UseSwagger();
+	app.UseSwaggerUI(options =>
+	{
+		options.SwaggerEndpoint("/swagger/auth/swagger.json", "Autenticação");
+		options.SwaggerEndpoint("/swagger/users/swagger.json", "Usuários");
+		options.SwaggerEndpoint("/swagger/members/swagger.json", "Membros");
+		options.SwaggerEndpoint("/swagger/professionals/swagger.json", "Profissionais");
+		options.SwaggerEndpoint("/swagger/plans/swagger.json", "Planos");
+		options.SwaggerEndpoint("/swagger/enrollments/swagger.json", "Matrículas");
+		options.SwaggerEndpoint("/swagger/exercises/swagger.json", "Exercícios");
+		options.SwaggerEndpoint("/swagger/installments/swagger.json", "Parcelas");
+		options.SwaggerEndpoint("/swagger/workout-plans/swagger.json", "Fichas de treino");
+		options.SwaggerEndpoint("/swagger/timeline/swagger.json", "Timeline");
+		options.SwaggerEndpoint("/swagger/academy-units/swagger.json", "Unidades");
+	});
 }
 
 app.UseHttpsRedirection();
@@ -294,13 +297,13 @@ app.MapControllers();
 app.MapHub<PaymentsHub>("/hubs/payments").RequireAuthorization();
 app.MapHealthChecks("/health/live", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
 {
-Predicate = check => check.Tags.Contains("live"),
-ResponseWriter = SanitizedHealthCheckResponseWriter.WriteAsync
+	Predicate = check => check.Tags.Contains("live"),
+	ResponseWriter = SanitizedHealthCheckResponseWriter.WriteAsync
 }).AllowAnonymous();
 app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
 {
-Predicate = check => check.Tags.Contains("ready"),
-ResponseWriter = SanitizedHealthCheckResponseWriter.WriteAsync
+	Predicate = check => check.Tags.Contains("ready"),
+	ResponseWriter = SanitizedHealthCheckResponseWriter.WriteAsync
 }).AllowAnonymous();
 
 app.Run();

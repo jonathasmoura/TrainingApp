@@ -18,12 +18,7 @@ public sealed class AcademyUnit : BaseEntity
 		Guid? id = null)
 		: base(id ?? Guid.CreateVersion7())
 	{
-		var normalizedTimeZone = NormalizeAndValidateTimeZone(timeZoneId);
-
-		Code = code.Trim().ToUpperInvariant();
-		Name = name.Trim();
-		TaxId = taxId.Trim();
-		TimeZoneId = normalizedTimeZone;
+		ApplyValues(code, name, taxId, timeZoneId);
 	}
 
 	public string Code { get; private set; } = string.Empty;
@@ -33,13 +28,14 @@ public sealed class AcademyUnit : BaseEntity
 
 	public void Update(string code, string name, string taxId, string timeZoneId)
 	{
-		var normalizedTimeZone = NormalizeAndValidateTimeZone(timeZoneId);
-
-		Code = code.Trim().ToUpperInvariant();
-		Name = name.Trim();
-		TaxId = taxId.Trim();
-		TimeZoneId = normalizedTimeZone;
+		ApplyValues(code, name, taxId, timeZoneId);
 		UpdatedAt = DateTime.UtcNow;
+	}
+
+	public void Update(string code, string name, string taxId, string timeZoneId, DateTime utcNow)
+	{
+		ApplyValues(code, name, taxId, timeZoneId);
+		UpdatedAt = utcNow;
 	}
 
 	public DateOnly GetLocalDate(DateTimeOffset utcNow)
@@ -49,24 +45,68 @@ public sealed class AcademyUnit : BaseEntity
 		return DateOnly.FromDateTime(localDateTime.DateTime);
 	}
 
+	private void ApplyValues(string code, string name, string taxId, string timeZoneId)
+	{
+		if (string.IsNullOrWhiteSpace(code))
+			throw new DomainException("O código da unidade é obrigatório.");
+
+		if (string.IsNullOrWhiteSpace(name))
+			throw new DomainException("O nome da unidade é obrigatório.");
+
+		var normalizedTaxId = NormalizeTaxId(taxId);
+		if (string.IsNullOrWhiteSpace(normalizedTaxId))
+			throw new DomainException("O CNPJ da unidade é obrigatório.");
+
+		var normalizedTimeZone = NormalizeAndValidateTimeZone(timeZoneId);
+
+		Code = code.Trim().ToUpperInvariant();
+		Name = name.Trim();
+		TaxId = normalizedTaxId;
+		TimeZoneId = normalizedTimeZone;
+	}
+
 	private TimeZoneInfo ResolveTimeZone()
 	{
-		if (TimeZoneInfo.TryFindSystemTimeZoneById(TimeZoneId, out var tz))
+		if (TryResolveSystemTimeZone(TimeZoneId, out var tz))
 			return tz;
 
 		return TimeZoneInfo.FindSystemTimeZoneById(DefaultTimeZoneId);
 	}
 
-	private static string NormalizeAndValidateTimeZone(string timeZoneId)
+	public static string NormalizeTaxId(string? taxId)
+	{
+		if (string.IsNullOrWhiteSpace(taxId))
+			return string.Empty;
+
+		return new string(taxId.Where(char.IsDigit).ToArray());
+	}
+
+	public static string NormalizeAndValidateTimeZone(string? timeZoneId)
 	{
 		if (string.IsNullOrWhiteSpace(timeZoneId))
 			throw new DomainException("O fuso horário da unidade é obrigatório.");
 
 		var trimmed = timeZoneId.Trim();
-		if (!TimeZoneInfo.TryFindSystemTimeZoneById(trimmed, out _))
+		if (!TryResolveSystemTimeZone(trimmed, out _))
 			throw new DomainException($"Fuso horário inválido: '{trimmed}'.");
 
+		if (TimeZoneInfo.TryConvertWindowsIdToIanaId(trimmed, out var canonicalIana) && !string.IsNullOrWhiteSpace(canonicalIana))
+			return canonicalIana;
+
 		return trimmed;
+	}
+
+	private static bool TryResolveSystemTimeZone(string timeZoneId, out TimeZoneInfo timeZone)
+	{
+		if (TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId, out timeZone!))
+			return true;
+
+		if (TimeZoneInfo.TryConvertIanaIdToWindowsId(timeZoneId, out var windowsId)
+			&& TimeZoneInfo.TryFindSystemTimeZoneById(windowsId, out timeZone!))
+			return true;
+
+		timeZone = null!;
+		return false;
 	}
 }
 

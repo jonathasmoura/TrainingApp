@@ -123,4 +123,40 @@ public sealed class TimelineService(AcademyDbContext dbContext, TimeProvider tim
 			new TimelineEntry(memberId, null, "ParQRenewed", "PAR-Q renovado", description, UtcNow, memberId, "Member"),
 			cancellationToken);
 	}
+
+	public Task AddAcademyUnitCreatedAsync(Guid unitId, Guid? performedByUserId, CancellationToken cancellationToken)
+	{
+		var description = performedByUserId.HasValue
+			? $"A unidade acadêmica foi cadastrada pelo administrador (UserId: '{performedByUserId.Value}')."
+			: "A unidade acadêmica foi cadastrada.";
+
+		return AddAsync(new TimelineEntry(null, null, "AcademyUnitCreated", "Unidade cadastrada", description, UtcNow, unitId, "AcademyUnit"), cancellationToken);
+	}
+
+	public Task AddAcademyUnitUpdatedAsync(Guid unitId, Guid? performedByUserId, CancellationToken cancellationToken)
+	{
+		var description = performedByUserId.HasValue
+			? $"Os dados da unidade acadêmica foram atualizados pelo administrador (UserId: '{performedByUserId.Value}')."
+			: "Os dados da unidade acadêmica foram atualizados.";
+
+		return AddAsync(new TimelineEntry(null, null, "AcademyUnitUpdated", "Unidade atualizada", description, UtcNow, unitId, "AcademyUnit"), cancellationToken);
+	}
+
+	public Task AddAcademyUnitActivatedAsync(Guid unitId, Guid? performedByUserId, CancellationToken cancellationToken)
+	{
+		var description = performedByUserId.HasValue
+			? $"A unidade acadêmica foi reativada pelo administrador (UserId: '{performedByUserId.Value}')."
+			: "A unidade acadêmica foi reativada.";
+
+		return AddAsync(new TimelineEntry(null, null, "AcademyUnitActivated", "Unidade reativada", description, UtcNow, unitId, "AcademyUnit"), cancellationToken);
+	}
+
+	public Task AddAcademyUnitDeactivatedAsync(Guid unitId, Guid? performedByUserId, CancellationToken cancellationToken)
+	{
+		var description = performedByUserId.HasValue
+			? $"A unidade acadêmica foi desativada pelo administrador (UserId: '{performedByUserId.Value}')."
+			: "A unidade acadêmica foi desativada.";
+
+		return AddAsync(new TimelineEntry(null, null, "AcademyUnitDeactivated", "Unidade desativada", description, UtcNow, unitId, "AcademyUnit"), cancellationToken);
+	}
 }
