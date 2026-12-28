@@ -92,6 +92,12 @@ internal static class DbExceptionTranslator
 		if (message.Contains("UNIQUE constraint failed: UnitCheckIns.UnitId, UnitCheckIns.MemberId, UnitCheckIns.LocalDate", StringComparison.OrdinalIgnoreCase))
 			return DbUniqueConstraintNames.UnitCheckInsUnitIdMemberIdLocalDate;
 
+		if (message.Contains("UNIQUE constraint failed: AcademyUnits.Code", StringComparison.OrdinalIgnoreCase))
+			return DbUniqueConstraintNames.AcademyUnitsCode;
+
+		if (message.Contains("UNIQUE constraint failed: AcademyUnits.TaxId", StringComparison.OrdinalIgnoreCase))
+			return DbUniqueConstraintNames.AcademyUnitsTaxId;
+
 		return null;
 	}
 
