@@ -101,4 +101,15 @@ public sealed class EnrollmentRepository(AcademyDbContext db) : Repository<Enrol
 			.Include(e => e.Installments)
 			.OrderByDescending(e => e.StartDate)
 			.FirstOrDefaultAsync(e => e.MemberId == memberId && e.Status == EEnrollmentStatus.Active, cancellationToken);
+
+	public Task<List<Enrollment>> GetActiveCandidatesForExpirationAsync(
+		DateOnly maxCandidateLocalDate,
+		int batchSize = 200,
+		CancellationToken cancellationToken = default)
+		=> _db.Enrollments
+			.Where(e => e.Status == EEnrollmentStatus.Active && e.EndDate < maxCandidateLocalDate)
+			.OrderBy(e => e.EndDate)
+			.ThenBy(e => e.Id)
+			.Take(batchSize)
+			.ToListAsync(cancellationToken);
 }

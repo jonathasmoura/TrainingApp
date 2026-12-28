@@ -268,12 +268,15 @@ public sealed class IdentityService(
 		cancellationToken.ThrowIfCancellationRequested();
 		if (!identityResult.Succeeded) return Failure(identityResult);
 
+		var fullName = $"{user.FirstName} {user.LastName}".Trim();
 		member.Update(
-			$"{user.FirstName} {user.LastName}",
+			fullName,
 			data.BirthDate ?? member.BirthDate,
-			data.GuardianName is not null ? data.GuardianName.Trim() : member.GuardianName,
-			data.GuardianTaxId is not null ? data.GuardianTaxId.Trim() : member.GuardianTaxId,
-			member.ParQSigned);
+			data.GuardianName is null ? member.GuardianName : data.GuardianName.Trim(),
+			data.GuardianTaxId is null ? member.GuardianTaxId : new string(data.GuardianTaxId.Where(char.IsDigit).ToArray()),
+			member.ParQSigned,
+			DateTime.UtcNow);
+
 		await db.SaveChangesAsync(cancellationToken);
 		await transaction.CommitAsync(cancellationToken);
 		return Result.Success();

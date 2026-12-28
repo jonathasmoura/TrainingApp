@@ -23,7 +23,7 @@ public sealed class EnrollmentLifecycleIntegrationTests(CustomWebApplicationFact
 	public async Task SwitchPlan_ClosesPreviousEnrollment_PreservesPaidInstallments_AndCreatesNewEnrollment()
 	{
 		var member = new Member(Guid.CreateVersion7(), "Aluno Troca Plano", $"SWP-{Guid.NewGuid():N}"[..14], new DateOnly(1995, 5, 10));
-		member.SignParQ();
+		member.SignParQ(DateTime.UtcNow);
 
 		var currentPlan = new Plan($"Plano Mensal {Guid.NewGuid():N}", 200m, 50m, 3, 5);
 		var targetPlan = new Plan($"Plano Anual {Guid.NewGuid():N}", 150m, 80m, 12, 7, EPlanAccessScope.Network, 6, 15m);
@@ -88,7 +88,7 @@ public sealed class EnrollmentLifecycleIntegrationTests(CustomWebApplicationFact
 	public async Task SwitchPlan_ToSamePlan_ReturnsConflict()
 	{
 		var member = new Member(Guid.CreateVersion7(), "Aluno Mesmo Plano", $"SMP-{Guid.NewGuid():N}"[..14], new DateOnly(1994, 4, 10));
-		member.SignParQ();
+		member.SignParQ(DateTime.UtcNow);
 		var plan = new Plan($"Plano Unico {Guid.NewGuid():N}", 180m, 0m, 3, 5);
 		var today = DateOnly.FromDateTime(DateTime.UtcNow);
 		var enrollment = new Enrollment(member.Id, plan.Id, AcademyUnit.DefaultHeadquartersId, today, today.AddMonths(3), 180m);
@@ -122,7 +122,7 @@ public sealed class EnrollmentLifecycleIntegrationTests(CustomWebApplicationFact
 		});
 
 		var member = new Member(Guid.CreateVersion7(), "Aluno Trancamento", $"FRZ-{Guid.NewGuid():N}"[..14], new DateOnly(1992, 8, 20));
-		member.SignParQ();
+		member.SignParQ(DateTime.UtcNow);
 		var plan = new Plan($"Plano Freeze {Guid.NewGuid():N}", 200m, 0m, 3, 5);
 
 		var overdueDate = new DateOnly(2026, 12, 10);
@@ -178,7 +178,7 @@ public sealed class EnrollmentLifecycleIntegrationTests(CustomWebApplicationFact
 	public async Task Cancel_WithinLockInPeriod_CancelsPendingAndGeneratesCancellationFeeInstallment()
 	{
 		var member = new Member(Guid.CreateVersion7(), "Aluno Multa", $"MLT-{Guid.NewGuid():N}"[..14], new DateOnly(1990, 2, 15));
-		member.SignParQ();
+		member.SignParQ(DateTime.UtcNow);
 		var plan = new Plan($"Plano Fidelidade {Guid.NewGuid():N}", 200m, 0m, 6, 5, EPlanAccessScope.SingleUnit, lockInMonths: 6, cancellationFeePercentage: 20m);
 		var today = DateOnly.FromDateTime(DateTime.UtcNow);
 		var enrollment = new Enrollment(member.Id, plan.Id, AcademyUnit.DefaultHeadquartersId, today, today.AddMonths(6), 200m);
@@ -243,7 +243,7 @@ public sealed class EnrollmentLifecycleIntegrationTests(CustomWebApplicationFact
 	public async Task Cancel_FrozenEnrollmentWithoutLockIn_CancelsEnrollmentWithoutGeneratingFee()
 	{
 		var member = new Member(Guid.CreateVersion7(), "Aluno Sem Multa", $"SMU-{Guid.NewGuid():N}"[..14], new DateOnly(1993, 7, 7));
-		member.SignParQ();
+		member.SignParQ(DateTime.UtcNow);
 		var plan = new Plan($"Plano Sem Multa {Guid.NewGuid():N}", 150m, 0m, 3, 5, EPlanAccessScope.SingleUnit, lockInMonths: 0, cancellationFeePercentage: 0m);
 		var today = DateOnly.FromDateTime(DateTime.UtcNow);
 		var enrollment = new Enrollment(member.Id, plan.Id, AcademyUnit.DefaultHeadquartersId, today, today.AddMonths(3), 150m);
@@ -282,7 +282,7 @@ public sealed class EnrollmentLifecycleIntegrationTests(CustomWebApplicationFact
 	{
 		var ownerUserId = Guid.CreateVersion7();
 		var ownerMember = new Member(ownerUserId, "Aluno Dono", $"OWN-{Guid.NewGuid():N}"[..14], new DateOnly(1995, 1, 10));
-		ownerMember.SignParQ();
+		ownerMember.SignParQ(DateTime.UtcNow);
 
 		var otherUserId = Guid.CreateVersion7();
 		var plan = new Plan($"Plano IDOR {Guid.NewGuid():N}", 150m, 0m, 3, 5);

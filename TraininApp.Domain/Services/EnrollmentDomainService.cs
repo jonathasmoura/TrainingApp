@@ -139,8 +139,8 @@ public sealed class EnrollmentDomainService : IEnrollmentDomainService
 		if (!unit.Active)
 			throw new DomainException("Não é possível vincular a matrícula a uma unidade inativa.");
 
-		if (!member.ParQSigned)
-			throw new DomainException("O membro precisa assinar o questionário PAR-Q antes de contratar um plano.");
+		if (!member.IsParQValid(today))
+			throw new ParQInvalidOrExpiredException("O questionário PAR-Q do membro precisa estar assinado e dentro da validade anual antes de contratar um plano.");
 
 		if (IsMinor(member.BirthDate, today) &&
 			(string.IsNullOrWhiteSpace(member.GuardianName) || string.IsNullOrWhiteSpace(member.GuardianTaxId)))

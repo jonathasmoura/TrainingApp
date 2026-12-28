@@ -41,6 +41,9 @@ public sealed class AccessControlDomainService : IAccessControlDomainService
 
 		var todayLocal = unit.GetLocalDate(utcNow);
 
+		if (!member.IsParQValid(todayLocal))
+			throw new ParQInvalidOrExpiredException("O questionário PAR-Q do membro está pendente ou vencido e precisa ser renovado antes do check-in.");
+
 		if (todayLocal < enrollment.StartDate)
 			throw new DomainException("A matrícula ainda não iniciou sua vigência.");
 

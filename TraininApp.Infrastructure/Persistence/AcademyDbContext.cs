@@ -73,6 +73,7 @@ public sealed class AcademyDbContext(
 		b.Entity<Member>().Property(x => x.TaxId).HasMaxLength(14).IsRequired();
 		b.Entity<Member>().Property(x => x.GuardianName).HasMaxLength(150);
 		b.Entity<Member>().Property(x => x.GuardianTaxId).HasMaxLength(14);
+		b.Entity<Member>().Property(x => x.ParQSignedAtUtc);
 		b.Entity<Member>().HasOne<AcademyUnit>().WithMany().HasForeignKey(x => x.HomeUnitId).OnDelete(DeleteBehavior.Restrict);
 		b.Entity<Member>().HasOne<ApplicationUser>().WithOne().HasForeignKey<Member>(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
 

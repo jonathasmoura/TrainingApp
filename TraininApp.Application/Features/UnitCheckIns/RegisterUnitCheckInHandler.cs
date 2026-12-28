@@ -69,6 +69,10 @@ public sealed class RegisterUnitCheckInCommandHandler(
 				command.GracePeriodDays,
 				command.AuthorizedByUserId);
 		}
+		catch (ParQInvalidOrExpiredException ex)
+		{
+			return Result<UnitCheckInDto>.Failure("member_parq_invalid", ex.Message);
+		}
 		catch (DomainException ex)
 		{
 			return Result<UnitCheckInDto>.Failure("member_not_eligible", ex.Message);

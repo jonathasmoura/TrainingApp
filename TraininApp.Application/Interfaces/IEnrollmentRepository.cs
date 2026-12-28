@@ -18,5 +18,10 @@ public interface IEnrollmentRepository : IRepository<Enrollment>
 		Guid? homeUnitId = null,
 		EEnrollmentStatus? status = null,
 		CancellationToken cancellationToken = default);
+
+	Task<List<Enrollment>> GetActiveCandidatesForExpirationAsync(
+	DateOnly maxCandidateLocalDate,
+	int batchSize = 200,
+	CancellationToken cancellationToken = default);
 }
 

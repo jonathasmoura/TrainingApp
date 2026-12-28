@@ -190,7 +190,7 @@ public sealed class AdminOutboxDeadLetterTests : IAsyncLifetime
 		};
 
 		var member = new Member(memberUserId, $"Aluno DLQ {Guid.NewGuid():N}", $"DLQ-{Guid.NewGuid():N}"[..14], new DateOnly(1995, 5, 10), homeUnitId: unit.Id);
-		member.SignParQ();
+		member.SignParQ(DateTime.UtcNow);
 
 		var plan = new Plan($"Plano DLQ {Guid.NewGuid():N}", 150m, 0m, 1, 5);
 		var today = unit.GetLocalDate(DateTimeOffset.UtcNow);

@@ -219,7 +219,7 @@ public sealed class TransactionalResilienceTests(CustomWebApplicationFactory fac
 	{
 		var memberUserId = Guid.CreateVersion7();
 		var member = new Member(memberUserId, $"Aluno Resiliencia {Guid.NewGuid():N}", $"RES-{Guid.NewGuid():N}"[..14], new DateOnly(1994, 6, 15));
-		member.SignParQ();
+		member.SignParQ(DateTime.UtcNow);
 		var plan = new Plan($"Plano Resiliencia {Guid.NewGuid():N}", monthlyBaseAmount: 180m, enrollmentFee: 20m, durationMonths: 2, daysPerWeek: 5);
 		var startDate = DateOnly.FromDateTime(DateTime.UtcNow);
 		var enrollment = new Enrollment(

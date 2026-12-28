@@ -21,5 +21,17 @@ public sealed class CreateMemberHandler(IMemberRepository repository, IIdentityS
 	}
 
 	internal static string NormalizeTaxId(string value) => new(value.Where(char.IsDigit).ToArray());
-	internal static MemberDto ToDto(Member member) => new(member.Id, member.UserId, member.Name, member.TaxId, member.BirthDate, member.GuardianName, member.GuardianTaxId, member.ParQSigned, member.Active);
+	internal static MemberDto ToDto(Member member) =>
+		new(
+			member.Id,
+			member.UserId,
+			member.Name,
+			member.TaxId,
+			member.BirthDate,
+			member.GuardianName,
+			member.GuardianTaxId,
+			member.ParQSigned,
+			member.ParQSignedAtUtc,
+			member.GetParQExpirationLocalDate(),
+			member.Active);
 }

@@ -1,8 +1,9 @@
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Http.Metadata;
-using TraininApp.API.Contracts.Members;
+using Microsoft.AspNetCore.Mvc;
 using TraininApp.API.Contracts.Common;
+using TraininApp.API.Contracts.Members;
+using TraininApp.API.Extensions;
 using TraininApp.Application.Abstractions;
 using TraininApp.Application.Common;
 using TraininApp.Application.Features.Members;
@@ -107,6 +108,20 @@ public sealed class MembersController(IDispatcher dispatcher, IResourceOwnership
 	{
 		if (!await ownershipService.CanAccessMemberAsync(id, User, cancellationToken)) return Forbid();
 		var result = await dispatcher.Send(new SignMemberParQCommand(id), cancellationToken);
+		return result.IsSuccess ? NoContent() : MemberError(result.Error!);
+	}
+
+	[HttpPost("{memberId:guid}/par-q/renew")]
+	[Authorize(Policy = AuthorizationPolicies.AdminOrMember)]
+	[EndpointSummary("Renovar questionário PAR-Q do membro")]
+	[EndpointDescription("Renova a validade anual (12 meses) do questionário PAR-Q do membro e registra evento na timeline de auditoria.")]
+	public async Task<IActionResult> RenewParQ(Guid memberId, CancellationToken cancellationToken)
+	{
+		if (!await ownershipService.CanAccessMemberAsync(memberId, User, cancellationToken))
+			return Forbid();
+
+		Guid? performedByUserId = User.TryGetUserId(out var actorUserId) ? actorUserId : null;
+		var result = await dispatcher.Send(new RenewMemberParQCommand(memberId, performedByUserId), cancellationToken);
 		return result.IsSuccess ? NoContent() : MemberError(result.Error!);
 	}
 
