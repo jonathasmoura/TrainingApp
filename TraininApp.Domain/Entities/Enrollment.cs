@@ -120,5 +120,23 @@ public sealed class Enrollment : BaseEntity
 		Status = EEnrollmentStatus.Canceled;
 		UpdatedAt = DateTime.UtcNow;
 	}
+
+	public bool ChangeHomeUnit(Guid newHomeUnitId, DateTime utcNow)
+	{
+		if (newHomeUnitId == Guid.Empty)
+			throw new DomainException("A unidade de destino é obrigatória.");
+
+		if (Status is not (EEnrollmentStatus.Active or EEnrollmentStatus.Pending))
+			throw new DomainException("Apenas matrículas ativas ou pendentes permitem transferência de unidade de origem.");
+
+		if (HomeUnitId == newHomeUnitId)
+			return false;
+
+		HomeUnitId = newHomeUnitId;
+		UpdatedAt = utcNow.Kind == DateTimeKind.Utc
+			? utcNow
+			: DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+		return true;
+	}
 }
 

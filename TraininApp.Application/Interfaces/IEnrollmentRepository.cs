@@ -23,5 +23,7 @@ public interface IEnrollmentRepository : IRepository<Enrollment>
 	DateOnly maxCandidateLocalDate,
 	int batchSize = 200,
 	CancellationToken cancellationToken = default);
+
+	Task<Enrollment?> GetOngoingWithInstallmentsByMemberIdAsync(Guid memberId, CancellationToken cancellationToken = default);
 }
 

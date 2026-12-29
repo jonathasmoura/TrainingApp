@@ -12,11 +12,19 @@ public sealed class MemberRepository(AcademyDbContext db) : Repository<Member>(d
 	public async Task<IReadOnlyList<Member>> ListAsync(CancellationToken cancellationToken = default) =>
 		await Db.Members.Where(x => x.Active).AsNoTracking().ToListAsync(cancellationToken);
 
-	public async Task<PagedResult<Member>> ListPagedAsync(int page, int pageSize, bool? active = null, bool? parQSigned = null, string? search = null, CancellationToken cancellationToken = default)
+	public async Task<PagedResult<Member>> ListPagedAsync(
+		int page,
+		int pageSize,
+		bool? active = null,
+		bool? parQSigned = null,
+		string? search = null,
+		Guid? homeUnitId = null,
+		CancellationToken cancellationToken = default)
 	{
 		var query = Db.Members.AsNoTracking();
 		if (active.HasValue) query = query.Where(x => x.Active == active.Value);
 		if (parQSigned.HasValue) query = query.Where(x => x.ParQSigned == parQSigned.Value);
+		if (homeUnitId.HasValue) query = query.Where(x => x.HomeUnitId == homeUnitId.Value);
 		if (!string.IsNullOrWhiteSpace(search))
 		{
 			var normalizedSearch = search.Trim().ToLower();

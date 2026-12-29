@@ -73,10 +73,17 @@ public sealed class Member : BaseEntity
 		DateTime utcNow)
 		=> Update(name, TaxId, birthDate, guardianName, guardianTaxId, parQ, utcNow);
 
-	public void ChangeHomeUnit(Guid newHomeUnitId, DateTime utcNow)
+	public bool ChangeHomeUnit(Guid newHomeUnitId, DateTime utcNow)
 	{
+		if (newHomeUnitId == Guid.Empty)
+			throw new DomainException("A unidade de destino é obrigatória.");
+
+		if (HomeUnitId == newHomeUnitId)
+			return false;
+
 		HomeUnitId = newHomeUnitId;
 		UpdatedAt = NormalizeUtc(utcNow);
+		return true;
 	}
 
 	/// <summary>

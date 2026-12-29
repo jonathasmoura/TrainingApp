@@ -127,7 +127,9 @@ public sealed class IdentityService(
 		var nameParts = data.Name.Trim().Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
 		var firstName = nameParts[0];
 		var lastName = nameParts.Length > 1 ? nameParts[1] : nameParts[0];
-		await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+		await using var transaction = db.Database.IsRelational() && db.Database.CurrentTransaction is null
+			? await db.Database.BeginTransactionAsync(cancellationToken)
+			: null;
 		var user = new ApplicationUser
 		{
 			UserName = data.UserName.Trim(),
@@ -136,12 +138,22 @@ public sealed class IdentityService(
 			FirstName = firstName,
 			LastName = lastName
 		};
+
 		var createResult = await userManager.CreateAsync(user, data.Password);
 		if (!createResult.Succeeded) return Result<Guid>.Failure("Identity.Invalid", string.Join(" ", createResult.Errors.Select(x => x.Description)));
 		var roleResult = await EnsureRoleAsync(MemberRole, cancellationToken);
+
 		if (!roleResult.IsSuccess) return Result<Guid>.Failure(roleResult.Error!.Code, roleResult.Error.Message);
-		var member = new Member(user.Id, data.Name.Trim(), data.TaxId.Trim(), data.BirthDate, data.GuardianName?.Trim(), data.GuardianTaxId?.Trim());
-		db.Members.Add(member);
+		var member = new Member(
+			user.Id,
+			data.Name.Trim(),
+			data.TaxId.Trim(),
+			data.BirthDate,
+			data.GuardianName?.Trim(),
+			data.GuardianTaxId?.Trim(),
+			homeUnitId: data.HomeUnitId);
+			db.Members.Add(member);
+
 		var assignment = await userManager.AddToRoleAsync(user, MemberRole);
 		if (!assignment.Succeeded) return Result<Guid>.Failure("Identity.Invalid", string.Join(" ", assignment.Errors.Select(x => x.Description)));
 		await db.SaveChangesAsync(cancellationToken);

@@ -57,26 +57,6 @@ public sealed class AcademyUnitRepository(AcademyDbContext db) : IAcademyUnitRep
 
 	public async Task<bool> TryDeactivateIfNoActiveDependenciesAsync(AcademyUnit unit, DateTime utcNow, CancellationToken cancellationToken = default)
 	{
-		if (db.Database.IsSqlServer())
-		{
-			await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-			await db.Database.ExecuteSqlInterpolatedAsync(
-				$"SELECT 1 FROM [AcademyUnits] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {unit.Id}",
-				cancellationToken);
-
-			if (await HasActiveDependenciesAsync(unit.Id, cancellationToken))
-			{
-				await transaction.RollbackAsync(cancellationToken);
-				return false;
-			}
-
-			unit.Deactivate(utcNow);
-			db.AcademyUnits.Update(unit);
-			await db.SaveChangesAsync(cancellationToken);
-			await transaction.CommitAsync(cancellationToken);
-			return true;
-		}
-
 		if (await HasActiveDependenciesAsync(unit.Id, cancellationToken))
 			return false;
 

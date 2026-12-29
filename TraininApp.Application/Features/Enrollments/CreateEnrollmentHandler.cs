@@ -15,80 +15,92 @@ public sealed class CreateEnrollmentHandler(
 	IEnrollmentRepository enrollmentRepository,
 	ITimelineService timelineService,
 	IUnitOfWork unitOfWork,
-	IEnrollmentDomainService enrollmentDomainService) : ICommandHandler<CreateEnrollmentCommand, Result<EnrollmentDto>>
+	IEnrollmentDomainService enrollmentDomainService,
+	IAcademyUnitConcurrencyService concurrencyService) : ICommandHandler<CreateEnrollmentCommand, Result<EnrollmentDto>>
 {
 	public async Task<Result<EnrollmentDto>> Handle(CreateEnrollmentCommand command, CancellationToken cancellationToken)
 	{
-		var member = await memberRepository.GetByIdIncludingInactiveAsync(command.MemberId, cancellationToken);
-		if (member is null)
+		var initialMember = await memberRepository.GetByIdIncludingInactiveAsync(command.MemberId, cancellationToken);
+		if (initialMember is null)
 			return Result<EnrollmentDto>.Failure("Member.NotFound", "Membro não encontrado.");
 
 		var plan = await planRepository.GetByIdIncludingInactiveAsync(command.PlanId, cancellationToken);
 		if (plan is null)
 			return Result<EnrollmentDto>.Failure("Plan.NotFound", "Plano não encontrado.");
 
-		var targetUnitId = command.HomeUnitId ?? member.HomeUnitId;
-		var unit = await unitRepository.GetByIdIncludingInactiveAsync(targetUnitId, cancellationToken);
-		if (unit is null)
-			return Result<EnrollmentDto>.Failure("AcademyUnit.NotFound", "Unidade acadêmica não encontrada.");
+		var targetUnitId = command.HomeUnitId ?? initialMember.HomeUnitId;
 
-		var hasOngoing = await enrollmentRepository.HasOngoingEnrollmentAsync(member.Id, cancellationToken);
-		var today = DateOnly.FromDateTime(DateTime.UtcNow);
-		var startDate = command.StartDate ?? today;
+		return await concurrencyService.ExecuteWithUnitLocksAsync(
+			[targetUnitId],
+			async ct =>
+			{
+				var member = await memberRepository.GetByIdIncludingInactiveAsync(command.MemberId, ct);
+				if (member is null)
+					return Result<EnrollmentDto>.Failure("Member.NotFound", "Membro não encontrado.");
 
-		if (startDate < today)
-			return Result<EnrollmentDto>.Failure("Enrollment.InvalidStartDate", "A data de início não pode ser no passado.");
+				var unit = await unitRepository.GetByIdIncludingInactiveAsync(targetUnitId, ct);
+				if (unit is null)
+					return Result<EnrollmentDto>.Failure("AcademyUnit.NotFound", "Unidade acadêmica não encontrada.");
 
-		try
-		{
-			var enrollment = enrollmentDomainService.CreateEnrollment(
-				member: member,
-				plan: plan,
-				unit: unit,
-				startDate: startDate,
-				hasOngoingEnrollment: hasOngoing,
-				today: today);
+				var hasOngoing = await enrollmentRepository.HasOngoingEnrollmentAsync(member.Id, ct);
+				var today = DateOnly.FromDateTime(DateTime.UtcNow);
+				var startDate = command.StartDate ?? today;
 
-			enrollmentRepository.Add(enrollment);
-			await timelineService.AddEnrollmentCreatedAsync(member.Id, enrollment.Id, cancellationToken);
-			await unitOfWork.SaveChangesAsync(cancellationToken);
+				if (startDate < today)
+					return Result<EnrollmentDto>.Failure("Enrollment.InvalidStartDate", "A data de início não pode ser no passado.");
 
-			var dto = new EnrollmentDto(
-				Id: enrollment.Id,
-				MemberId: member.Id,
-				MemberName: member.Name,
-				PlanId: plan.Id,
-				PlanName: plan.Name,
-				HomeUnitId: unit.Id,
-				HomeUnitName: unit.Name,
-				StartDate: enrollment.StartDate,
-				EndDate: enrollment.EndDate,
-				AgreedMonthlyAmount: enrollment.AgreedMonthlyAmount,
-				Status: enrollment.Status,
-				Installments: enrollment.Installments
-					.OrderBy(i => i.InstallmentNumber)
-					.Select(i => new InstallmentDto(
-						i.Id,
-						i.UnitId,
-						i.InstallmentNumber,
-						i.DueDate,
-						i.Amount,
-						i.IsCancellationFee,
-						i.PaymentDate,
-						i.PaymentMethod,
-						i.Status))
-					.ToList());
+				try
+				{
+					var enrollment = enrollmentDomainService.CreateEnrollment(
+						member: member,
+						plan: plan,
+						unit: unit,
+						startDate: startDate,
+						hasOngoingEnrollment: hasOngoing,
+						today: today);
 
-			return Result<EnrollmentDto>.Success(dto);
-		}
-		catch (DomainException ex)
-		{
-			return Result<EnrollmentDto>.Failure("Enrollment.BusinessRuleViolation", ex.Message);
-		}
-		catch (DbUpdateException ex) when (IsUniqueConstraintViolation(ex))
-		{
-			return Result<EnrollmentDto>.Failure("Enrollment.AlreadyActive", "O membro já possui uma matrícula ativa ou trancada.");
-		}
+					enrollmentRepository.Add(enrollment);
+					await timelineService.AddEnrollmentCreatedAsync(member.Id, enrollment.Id, ct);
+					await unitOfWork.SaveChangesAsync(ct);
+
+					var dto = new EnrollmentDto(
+						Id: enrollment.Id,
+						MemberId: member.Id,
+						MemberName: member.Name,
+						PlanId: plan.Id,
+						PlanName: plan.Name,
+						HomeUnitId: unit.Id,
+						HomeUnitName: unit.Name,
+						StartDate: enrollment.StartDate,
+						EndDate: enrollment.EndDate,
+						AgreedMonthlyAmount: enrollment.AgreedMonthlyAmount,
+						Status: enrollment.Status,
+						Installments: enrollment.Installments
+							.OrderBy(i => i.InstallmentNumber)
+							.Select(i => new InstallmentDto(
+								i.Id,
+								i.UnitId,
+								i.InstallmentNumber,
+								i.DueDate,
+								i.Amount,
+								i.IsCancellationFee,
+								i.PaymentDate,
+								i.PaymentMethod,
+								i.Status))
+							.ToList());
+
+					return Result<EnrollmentDto>.Success(dto);
+				}
+				catch (DomainException ex)
+				{
+					return Result<EnrollmentDto>.Failure("Enrollment.BusinessRuleViolation", ex.Message);
+				}
+				catch (DbUpdateException ex) when (IsUniqueConstraintViolation(ex))
+				{
+					return Result<EnrollmentDto>.Failure("Enrollment.AlreadyActive", "O membro já possui uma matrícula ativa ou trancada.");
+				}
+			},
+			cancellationToken);
 	}
 
 	private static bool IsUniqueConstraintViolation(DbUpdateException ex)

@@ -9,4 +9,5 @@ public sealed record MemberRegistrationData(
 	string TaxId,
 	DateOnly BirthDate,
 	string? GuardianName,
-	string? GuardianTaxId);
+	string? GuardianTaxId,
+	Guid? HomeUnitId = null);

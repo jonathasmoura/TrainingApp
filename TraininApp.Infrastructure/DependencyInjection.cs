@@ -58,7 +58,8 @@ public static class DependencyInjection
 		services.AddScoped<IOutboxAuditService, OutboxAuditService>();
 		services.AddScoped<IDelinquencyAuditService, DelinquencyAuditService>();
 		services.AddScoped<IUnitReportReadRepository, UnitReportReadRepository>();
-
+		services.AddScoped<IMemberTransferDomainService, MemberTransferDomainService>();
+		services.AddScoped<IAcademyUnitConcurrencyService, AcademyUnitConcurrencyService>();
 
 
 		return services;

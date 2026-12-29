@@ -112,4 +112,16 @@ public sealed class EnrollmentRepository(AcademyDbContext db) : Repository<Enrol
 			.ThenBy(e => e.Id)
 			.Take(batchSize)
 			.ToListAsync(cancellationToken);
+
+	public Task<Enrollment?> GetOngoingWithInstallmentsByMemberIdAsync(Guid memberId, CancellationToken cancellationToken = default)
+		=> _db.Enrollments
+			.Include(e => e.Installments)
+			.OrderByDescending(e => e.StartDate)
+			.ThenByDescending(e => e.CreatedAt)
+			.FirstOrDefaultAsync(
+				e => e.MemberId == memberId &&
+					(e.Status == EEnrollmentStatus.Active ||
+					 e.Status == EEnrollmentStatus.Pending ||
+					 e.Status == EEnrollmentStatus.Frozen),
+				cancellationToken);
 }
