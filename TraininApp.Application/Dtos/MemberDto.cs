@@ -11,5 +11,6 @@ public sealed record MemberDto(
 	bool ParQSigned,
 	DateTime? ParQSignedAtUtc,
 	DateOnly? ParQExpiresAtLocalDate,
-	bool Active);
+	bool Active,
+	Guid HomeUnitId = default);
 

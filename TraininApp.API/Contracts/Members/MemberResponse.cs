@@ -9,4 +9,5 @@ public sealed record MemberResponse(
 	string? GuardianName,
 	string? GuardianTaxId,
 	bool ParQSigned,
-	bool Active);
+	bool Active,
+	Guid HomeUnitId = default);

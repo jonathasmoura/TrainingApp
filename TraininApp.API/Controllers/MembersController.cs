@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Mvc;
 using TraininApp.API.Contracts.Common;
 using TraininApp.API.Contracts.Members;
@@ -87,7 +86,20 @@ public sealed class MembersController(IDispatcher dispatcher, IResourceOwnership
 	[EndpointSummary("Criar membro")]
 	public async Task<IActionResult> Create(CreateMemberRequest request, CancellationToken cancellationToken)
 	{
-		var result = await dispatcher.Send(new CreateMemberCommand(request.UserName, request.Email, request.MobilePhone, request.Password, request.Name, request.TaxId, request.BirthDate, request.GuardianName, request.GuardianTaxId), cancellationToken);
+		var result = await dispatcher.Send(
+			new CreateMemberCommand(
+				request.UserName,
+				request.Email,
+				request.MobilePhone,
+				request.Password,
+				request.Name,
+				request.TaxId,
+				request.BirthDate,
+				request.GuardianName,
+				request.GuardianTaxId,
+				request.HomeUnitId),
+			cancellationToken);
+
 		return result.IsSuccess ? StatusCode(StatusCodes.Status201Created, ToResponse(result.Value!)) : MemberError(result.Error!);
 	}
 
@@ -181,7 +193,7 @@ public sealed class MembersController(IDispatcher dispatcher, IResourceOwnership
 	}
 
 	private static MemberResponse ToResponse(TraininApp.Application.Dtos.MemberDto member) =>
-		new(member.Id, member.UserId, member.Name, member.TaxId, member.BirthDate, member.GuardianName, member.GuardianTaxId, member.ParQSigned, member.Active);
+		new(member.Id, member.UserId, member.Name, member.TaxId, member.BirthDate, member.GuardianName, member.GuardianTaxId, member.ParQSigned, member.Active, member.HomeUnitId);
 
 	private IActionResult MemberError(Error error) => error.Code switch
 	{

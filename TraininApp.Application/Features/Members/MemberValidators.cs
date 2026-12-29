@@ -33,6 +33,9 @@ public sealed class CreateMemberCommandValidator : AbstractValidator<CreateMembe
 		RuleFor(x => x.GuardianName).MaximumLength(150);
 		RuleFor(x => x.GuardianTaxId).Must(value => value is null || CreateProfessionalCommandValidator.IsValidCpf(value)).WithMessage("GuardianTaxId must be a valid CPF.");
 		RuleFor(x => x).Must(x => MemberValidationRules.HasValidGuardian(x.BirthDate, x.GuardianName, x.GuardianTaxId)).WithMessage("A valid guardian is required for members under 18.");
+		RuleFor(x => x.HomeUnitId)
+			.Must(id => id is null || id.Value != Guid.Empty)
+			.WithMessage("HomeUnitId must be a non-empty GUID when provided.");
 	}
 }
 
