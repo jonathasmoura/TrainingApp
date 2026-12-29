@@ -21,9 +21,16 @@ public sealed class MembersController(IDispatcher dispatcher, IResourceOwnership
 	[Authorize(Policy = AuthorizationPolicies.AdminOrProfessional)]
 	[EndpointSummary("Listar membros")]
 	[EndpointDescription("Retorna a lista de membros cadastrados.")]
-	public async Task<IActionResult> List([FromQuery] int page = 1, [FromQuery] int pageSize = 20, [FromQuery] bool? active = null, [FromQuery] bool? parQSigned = null, [FromQuery] string? search = null, CancellationToken cancellationToken = default)
+	public async Task<IActionResult> List(
+		[FromQuery] int page = 1,
+		[FromQuery] int pageSize = 20,
+		[FromQuery] bool? active = null,
+		[FromQuery] bool? parQSigned = null,
+		[FromQuery] string? search = null,
+		[FromQuery] Guid? homeUnitId = null,
+		CancellationToken cancellationToken = default)
 	{
-		var result = await dispatcher.Query(new ListMembersQuery(page, pageSize, active, parQSigned, search), cancellationToken);
+		var result = await dispatcher.Query(new ListMembersQuery(page, pageSize, active, parQSigned, search, homeUnitId), cancellationToken);
 		return Ok(new PagedResponse<MemberResponse>(result.Items.Select(ToResponse).ToList(), result.Page, result.PageSize, result.TotalItems));
 	}
 

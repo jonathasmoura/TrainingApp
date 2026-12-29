@@ -314,6 +314,7 @@ public sealed class ChangeMemberHomeUnitHandlerTests
 	private sealed class FakeMemberRepository(params Member[] initial) : IMemberRepository
 	{
 		private readonly Dictionary<Guid, Member> items = initial.ToDictionary(m => m.Id);
+		public Task<PagedResult<Member>> ListPagedAsync(int page, int pageSize, bool? active = null, bool? parQSigned = null, string? search = null, Guid? homeUnitId = null, CancellationToken cancellationToken = default) => throw new NotImplementedException();
 
 		public Task<Member?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
 			=> Task.FromResult(items.TryGetValue(id, out var member) && member.Active ? member : null);

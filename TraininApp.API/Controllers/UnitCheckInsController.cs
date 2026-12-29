@@ -13,7 +13,7 @@ namespace TraininApp.API.Controllers;
 
 [ApiController]
 [Route("api/v1/units/{unitId:guid}/check-ins")]
-[ApiExplorerSettings(GroupName = "units")]
+[ApiExplorerSettings(GroupName = "academy-units")]
 [Authorize(Policy = AuthorizationPolicies.AuthenticatedUser)]
 public sealed class UnitCheckInsController(
 	IDispatcher dispatcher,
