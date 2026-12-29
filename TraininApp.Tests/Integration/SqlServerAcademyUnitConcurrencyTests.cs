@@ -129,6 +129,7 @@ public sealed class SqlServerAcademyUnitConcurrencyTests
 		Assert.False(persistedMember.HomeUnitId == targetUnitId && !persistedTarget.Active);
 		await verifyDb.Database.EnsureDeletedAsync();
 	}
+
 	[Fact]
 	public async Task SqlServer_ConcurrentEnrollmentCreationAndUnitDeactivation_SerializesAndMaintainsInvariant()
 	{
@@ -174,7 +175,8 @@ public sealed class SqlServerAcademyUnitConcurrencyTests
 				new TimelineService(db, TimeProvider.System),
 				new UnitOfWork(db),
 				new EnrollmentDomainService(),
-				new AcademyUnitConcurrencyService(db));
+				new AcademyUnitConcurrencyService(db),
+				TimeProvider.System);
 
 			return await handler.Handle(
 				new CreateEnrollmentCommand(memberId, planId, branchUnitId, DateOnly.FromDateTime(DateTime.UtcNow)),
@@ -208,6 +210,7 @@ public sealed class SqlServerAcademyUnitConcurrencyTests
 		Assert.False(hasActiveEnrollment && !persistedUnit.Active);
 		await verifyDb.Database.EnsureDeletedAsync();
 	}
+
 	[Fact]
 	public async Task SqlServer_OppositeCrossTransfers_DoNotDeadlockDueToDeterministicLockOrdering()
 	{
