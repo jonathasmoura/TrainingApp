@@ -1,20 +1,10 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Time.Testing;
-using System.Dynamic;
 using TraininApp.Application.Common;
 using TraininApp.Application.Dtos;
 using TraininApp.Application.Exceptions;
 using TraininApp.Application.Features.AcademyUnits;
-using TraininApp.Application.Features.Enrollments;
 using TraininApp.Application.Interfaces;
-using TraininApp.Domain.Common;
 using TraininApp.Domain.Entities;
-using TraininApp.Domain.Enums;
-using TraininApp.Domain.Services;
-using TraininApp.Infrastructure.Persistence;
-using TraininApp.Infrastructure.Repositories;
-using TraininApp.Infrastructure.Services;
 using Xunit;
 
 namespace TraininApp.Tests.Application;
@@ -144,7 +134,7 @@ public sealed class AcademyUnitsHandlersTests
 	[Fact]
 	public async Task DeactivateAcademyUnit_DefaultHeadquarters_ReturnsConflictFailure()
 	{
-		var handler = new DeactivateAcademyUnitCommandHandler(_repository, _timelineService, _unitOfWork, _timeProvider);
+		var handler = new DeactivateAcademyUnitHandler(_repository, _timelineService, _unitOfWork, _timeProvider);
 		var result = await handler.Handle(
 			new DeactivateAcademyUnitCommand(AcademyUnit.DefaultHeadquartersId, _adminUserId),
 			CancellationToken.None);
@@ -153,7 +143,6 @@ public sealed class AcademyUnitsHandlersTests
 		Assert.Equal("AcademyUnit.CannotDeactivateHeadquarters", result.Error?.Code);
 		Assert.Equal(0, _unitOfWork.SaveChangesCount);
 	}
-
 	[Fact]
 	public async Task DeactivateAcademyUnit_AlreadyInactive_IsIdempotentAndDoesNotDuplicateTimeline()
 	{
@@ -162,7 +151,7 @@ public sealed class AcademyUnitsHandlersTests
 		unit.Deactivate(previousUpdatedAt);
 		_repository.Items.Add(unit);
 
-		var handler = new DeactivateAcademyUnitCommandHandler(_repository, _timelineService, _unitOfWork, _timeProvider);
+		var handler = new DeactivateAcademyUnitHandler(_repository, _timelineService, _unitOfWork, _timeProvider);
 		var result = await handler.Handle(new DeactivateAcademyUnitCommand(unit.Id, _adminUserId), CancellationToken.None);
 
 		Assert.True(result.IsSuccess);
@@ -179,7 +168,7 @@ public sealed class AcademyUnitsHandlersTests
 		_repository.Items.Add(unit);
 		_repository.UnitsWithDependencies.Add(unit.Id);
 
-		var handler = new DeactivateAcademyUnitCommandHandler(_repository, _timelineService, _unitOfWork, _timeProvider);
+		var handler = new DeactivateAcademyUnitHandler(_repository, _timelineService, _unitOfWork, _timeProvider);
 		var result = await handler.Handle(new DeactivateAcademyUnitCommand(unit.Id, _adminUserId), CancellationToken.None);
 
 		Assert.False(result.IsSuccess);
@@ -194,7 +183,7 @@ public sealed class AcademyUnitsHandlersTests
 		var unit = new AcademyUnit("SP-01", "Unidade Paulista", "12345678000195", "America/Sao_Paulo");
 		_repository.Items.Add(unit);
 
-		var handler = new DeactivateAcademyUnitCommandHandler(_repository, _timelineService, _unitOfWork, _timeProvider);
+		var handler = new DeactivateAcademyUnitHandler(_repository, _timelineService, _unitOfWork, _timeProvider);
 		var result = await handler.Handle(new DeactivateAcademyUnitCommand(unit.Id, _adminUserId), CancellationToken.None);
 
 		Assert.True(result.IsSuccess);
@@ -236,6 +225,7 @@ public sealed class AcademyUnitsHandlersTests
 		Assert.Contains(_timelineService.Events, e => e == $"Activated:{unit.Id}:{_adminUserId}");
 		Assert.Equal(1, _unitOfWork.SaveChangesCount);
 	}
+
 	private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
 	{
 		public override DateTimeOffset GetUtcNow() => utcNow;
@@ -341,6 +331,12 @@ public sealed class AcademyUnitsHandlersTests
 		public Task AddAcademyUnitDeactivatedAsync(Guid unitId, Guid? performedByUserId, CancellationToken cancellationToken)
 		{
 			Events.Add($"Deactivated:{unitId}:{performedByUserId}");
+			return Task.CompletedTask;
+		}
+
+		public Task AddMemberHomeUnitTransferredAsync(Guid memberId, Guid fromUnitId, Guid toUnitId, Guid? performedByUserId, CancellationToken cancellationToken)
+		{
+			Events.Add($"MemberHomeUnitTransferred:{memberId}:{fromUnitId}:{toUnitId}:{performedByUserId}");
 			return Task.CompletedTask;
 		}
 	}

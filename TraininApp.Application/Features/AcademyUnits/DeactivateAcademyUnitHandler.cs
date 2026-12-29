@@ -1,13 +1,11 @@
-﻿using Microsoft.EntityFrameworkCore;
-using TraininApp.Application.Abstractions;
+﻿using TraininApp.Application.Abstractions;
 using TraininApp.Application.Common;
-using TraininApp.Application.Dtos;
 using TraininApp.Application.Interfaces;
 using TraininApp.Domain.Entities;
 
 namespace TraininApp.Application.Features.AcademyUnits
 {
-	public sealed class DeactivateAcademyUnitCommandHandler(
+	public sealed class DeactivateAcademyUnitHandler(
 	IAcademyUnitRepository repository,
 	ITimelineService timelineService,
 	IUnitOfWork unitOfWork,

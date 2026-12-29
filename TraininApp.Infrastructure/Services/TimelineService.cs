@@ -159,4 +159,15 @@ public sealed class TimelineService(AcademyDbContext dbContext, TimeProvider tim
 
 		return AddAsync(new TimelineEntry(null, null, "AcademyUnitDeactivated", "Unidade desativada", description, UtcNow, unitId, "AcademyUnit"), cancellationToken);
 	}
+
+	public Task AddMemberHomeUnitTransferredAsync(Guid memberId, Guid fromUnitId, Guid toUnitId, Guid? performedByUserId, CancellationToken cancellationToken)
+	{
+		var description = performedByUserId.HasValue
+			? $"A unidade de origem do membro foi transferida de '{fromUnitId}' para '{toUnitId}' pelo operador/administrador (UserId: '{performedByUserId.Value}')."
+			: $"A unidade de origem do membro foi transferida de '{fromUnitId}' para '{toUnitId}'.";
+
+		return AddAsync(
+			new TimelineEntry(memberId, null, "MemberHomeUnitTransferred", "Unidade do membro transferida", description, UtcNow, toUnitId, "AcademyUnit"),
+			cancellationToken);
+	}
 }
