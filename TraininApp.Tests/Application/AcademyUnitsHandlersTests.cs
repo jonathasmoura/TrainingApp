@@ -14,6 +14,7 @@ public sealed class AcademyUnitsHandlersTests
 	private readonly FakeAcademyUnitRepository _repository = new();
 	private readonly FakeTimelineService _timelineService = new();
 	private readonly FakeUnitOfWork _unitOfWork = new();
+	private readonly PassThroughAcademyUnitConcurrencyService _concurrencyService = new();
 	private readonly FixedTimeProvider _timeProvider = new(new DateTimeOffset(2026, 12, 28, 18, 0, 0, TimeSpan.Zero));
 	private readonly Guid _adminUserId = Guid.Parse("01900000-0000-7000-8000-000000000099");
 
@@ -130,11 +131,10 @@ public sealed class AcademyUnitsHandlersTests
 		Assert.Empty(_timelineService.Events);
 		Assert.Equal(0, _unitOfWork.SaveChangesCount);
 	}
-
 	[Fact]
 	public async Task DeactivateAcademyUnit_DefaultHeadquarters_ReturnsConflictFailure()
 	{
-		var handler = new DeactivateAcademyUnitHandler(_repository, _timelineService, _unitOfWork, _timeProvider);
+		var handler = new DeactivateAcademyUnitHandler(_repository, _timelineService, _unitOfWork, _concurrencyService, _timeProvider);
 		var result = await handler.Handle(
 			new DeactivateAcademyUnitCommand(AcademyUnit.DefaultHeadquartersId, _adminUserId),
 			CancellationToken.None);
@@ -143,6 +143,7 @@ public sealed class AcademyUnitsHandlersTests
 		Assert.Equal("AcademyUnit.CannotDeactivateHeadquarters", result.Error?.Code);
 		Assert.Equal(0, _unitOfWork.SaveChangesCount);
 	}
+
 	[Fact]
 	public async Task DeactivateAcademyUnit_AlreadyInactive_IsIdempotentAndDoesNotDuplicateTimeline()
 	{
@@ -151,7 +152,7 @@ public sealed class AcademyUnitsHandlersTests
 		unit.Deactivate(previousUpdatedAt);
 		_repository.Items.Add(unit);
 
-		var handler = new DeactivateAcademyUnitHandler(_repository, _timelineService, _unitOfWork, _timeProvider);
+		var handler = new DeactivateAcademyUnitHandler(_repository, _timelineService, _unitOfWork, _concurrencyService, _timeProvider);
 		var result = await handler.Handle(new DeactivateAcademyUnitCommand(unit.Id, _adminUserId), CancellationToken.None);
 
 		Assert.True(result.IsSuccess);
@@ -168,7 +169,7 @@ public sealed class AcademyUnitsHandlersTests
 		_repository.Items.Add(unit);
 		_repository.UnitsWithDependencies.Add(unit.Id);
 
-		var handler = new DeactivateAcademyUnitHandler(_repository, _timelineService, _unitOfWork, _timeProvider);
+		var handler = new DeactivateAcademyUnitHandler(_repository, _timelineService, _unitOfWork, _concurrencyService, _timeProvider);
 		var result = await handler.Handle(new DeactivateAcademyUnitCommand(unit.Id, _adminUserId), CancellationToken.None);
 
 		Assert.False(result.IsSuccess);
@@ -183,7 +184,7 @@ public sealed class AcademyUnitsHandlersTests
 		var unit = new AcademyUnit("SP-01", "Unidade Paulista", "12345678000195", "America/Sao_Paulo");
 		_repository.Items.Add(unit);
 
-		var handler = new DeactivateAcademyUnitHandler(_repository, _timelineService, _unitOfWork, _timeProvider);
+		var handler = new DeactivateAcademyUnitHandler(_repository, _timelineService, _unitOfWork, _concurrencyService, _timeProvider);
 		var result = await handler.Handle(new DeactivateAcademyUnitCommand(unit.Id, _adminUserId), CancellationToken.None);
 
 		Assert.True(result.IsSuccess);
@@ -224,6 +225,14 @@ public sealed class AcademyUnitsHandlersTests
 		Assert.Equal(_timeProvider.GetUtcNow().UtcDateTime, unit.UpdatedAt);
 		Assert.Contains(_timelineService.Events, e => e == $"Activated:{unit.Id}:{_adminUserId}");
 		Assert.Equal(1, _unitOfWork.SaveChangesCount);
+	}
+	private sealed class PassThroughAcademyUnitConcurrencyService : IAcademyUnitConcurrencyService
+	{
+		public Task<TResult> ExecuteWithUnitLocksAsync<TResult>(
+			IEnumerable<Guid> unitIds,
+			Func<CancellationToken, Task<TResult>> action,
+			CancellationToken cancellationToken = default)
+			=> action(cancellationToken);
 	}
 
 	private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider

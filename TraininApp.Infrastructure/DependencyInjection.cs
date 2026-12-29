@@ -59,7 +59,7 @@ public static class DependencyInjection
 		services.AddScoped<IDelinquencyAuditService, DelinquencyAuditService>();
 		services.AddScoped<IUnitReportReadRepository, UnitReportReadRepository>();
 		services.AddScoped<IMemberTransferDomainService, MemberTransferDomainService>();
-
+		services.AddScoped<IAcademyUnitConcurrencyService, AcademyUnitConcurrencyService>();
 
 
 		return services;

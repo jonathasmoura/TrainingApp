@@ -111,6 +111,35 @@ public sealed class MembersController(IDispatcher dispatcher, IResourceOwnership
 		return result.IsSuccess ? NoContent() : MemberError(result.Error!);
 	}
 
+	[HttpPatch("{memberId:guid}/home-unit")]
+	[Authorize(Policy = AuthorizationPolicies.AdminOrProfessional)]
+	[EndpointSummary("Transferir unidade de origem do membro")]
+	[EndpointDescription("Transfere a unidade de origem (HomeUnitId) do membro e de sua matrícula vigente elegível, preservando o histórico financeiro e registrando auditoria.")]
+	public async Task<IActionResult> ChangeHomeUnit(
+		Guid memberId,
+		[FromBody] ChangeMemberHomeUnitRequest request,
+		CancellationToken cancellationToken)
+	{
+		if (!await ownershipService.CanAccessMemberAsync(memberId, User, cancellationToken))
+			return Forbid();
+
+		Guid? performedByUserId = User.TryGetUserId(out var actorUserId) ? actorUserId : null;
+		var result = await dispatcher.Send(
+			new ChangeMemberHomeUnitCommand(memberId, request.TargetHomeUnitId, performedByUserId),
+			cancellationToken);
+
+		if (!result.IsSuccess)
+			return MemberError(result.Error!);
+
+		var dto = result.Value!;
+		return Ok(new ChangeMemberHomeUnitResponse(
+			dto.MemberId,
+			dto.PreviousHomeUnitId,
+			dto.CurrentHomeUnitId,
+			dto.EnrollmentUpdated,
+			dto.Changed));
+	}
+
 	[HttpPost("{memberId:guid}/par-q/renew")]
 	[Authorize(Policy = AuthorizationPolicies.AdminOrMember)]
 	[EndpointSummary("Renovar questionário PAR-Q do membro")]
@@ -156,8 +185,10 @@ public sealed class MembersController(IDispatcher dispatcher, IResourceOwnership
 
 	private IActionResult MemberError(Error error) => error.Code switch
 	{
-		"Member.NotFound" => NotFound(new ProblemDetails { Title = error.Code, Detail = error.Message, Status = StatusCodes.Status404NotFound }),
-		"Member.DuplicateTaxId" or "Member.HasActiveEnrollments" => Conflict(new ProblemDetails { Title = error.Code, Detail = error.Message, Status = StatusCodes.Status409Conflict }),
+		"Member.NotFound" or "AcademyUnit.NotFound"
+			=> NotFound(new ProblemDetails { Title = error.Code, Detail = error.Message, Status = StatusCodes.Status404NotFound }),
+		"Member.DuplicateTaxId" or "Member.HasActiveEnrollments" or "AcademyUnit.Inactive" or "Member.TransferConflict"
+			=> Conflict(new ProblemDetails { Title = error.Code, Detail = error.Message, Status = StatusCodes.Status409Conflict }),
 		_ => BadRequest(new ProblemDetails { Title = error.Code, Detail = error.Message, Status = StatusCodes.Status400BadRequest })
 	};
 }

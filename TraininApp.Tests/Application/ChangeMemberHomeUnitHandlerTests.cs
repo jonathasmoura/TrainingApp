@@ -40,6 +40,12 @@ public sealed class ChangeMemberHomeUnitHandlerTests
 			CancellationToken.None);
 
 		Assert.True(result.IsSuccess);
+		Assert.NotNull(result.Value);
+		Assert.Equal(member.Id, result.Value.MemberId);
+		Assert.Equal(sourceUnit.Id, result.Value.PreviousHomeUnitId);
+		Assert.Equal(targetUnit.Id, result.Value.CurrentHomeUnitId);
+		Assert.True(result.Value.EnrollmentUpdated);
+		Assert.True(result.Value.Changed);
 		Assert.Equal(targetUnit.Id, member.HomeUnitId);
 		Assert.Equal(targetUnit.Id, enrollment.HomeUnitId);
 		Assert.Equal(sourceUnit.Id, paidInstallment.UnitId);
@@ -121,10 +127,13 @@ public sealed class ChangeMemberHomeUnitHandlerTests
 			CancellationToken.None);
 
 		Assert.True(result.IsSuccess);
+		Assert.NotNull(result.Value);
+		Assert.False(result.Value.Changed);
 		Assert.Equal(updatedAtBefore, member.UpdatedAt);
 		Assert.Empty(timeline.TransferredEvents);
 		Assert.Equal(0, uow.SaveChangesCalls);
 	}
+
 	[Fact]
 	public async Task Handle_MemberNotFound_ReturnsFailureAndDoesNotCommit()
 	{
@@ -147,7 +156,6 @@ public sealed class ChangeMemberHomeUnitHandlerTests
 		Assert.Empty(timeline.TransferredEvents);
 		Assert.Equal(0, uow.SaveChangesCalls);
 	}
-
 	[Fact]
 	public async Task Handle_FrozenEnrollment_ReturnsTransferConflictFailureAndDoesNotCommit()
 	{
@@ -242,7 +250,18 @@ public sealed class ChangeMemberHomeUnitHandlerTests
 			new MemberTransferDomainService(),
 			timeline,
 			uow,
+			new PassThroughAcademyUnitConcurrencyService(),
 			new FixedTimeProvider(FixedNow));
+
+	private sealed class PassThroughAcademyUnitConcurrencyService : IAcademyUnitConcurrencyService
+	{
+		public Task<TResult> ExecuteWithUnitLocksAsync<TResult>(
+			IEnumerable<Guid> unitIds,
+			Func<CancellationToken, Task<TResult>> action,
+			CancellationToken cancellationToken = default)
+			=> action(cancellationToken);
+	}
+
 	private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
 	{
 		public override DateTimeOffset GetUtcNow() => utcNow;
@@ -291,6 +310,7 @@ public sealed class ChangeMemberHomeUnitHandlerTests
 		public Task AddAcademyUnitActivatedAsync(Guid unitId, Guid? performedByUserId, CancellationToken cancellationToken) => Task.CompletedTask;
 		public Task AddAcademyUnitDeactivatedAsync(Guid unitId, Guid? performedByUserId, CancellationToken cancellationToken) => Task.CompletedTask;
 	}
+
 	private sealed class FakeMemberRepository(params Member[] initial) : IMemberRepository
 	{
 		private readonly Dictionary<Guid, Member> items = initial.ToDictionary(m => m.Id);
