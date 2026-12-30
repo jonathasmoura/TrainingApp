@@ -425,8 +425,7 @@ public sealed class SqlServerAcademyUnitConcurrencyTests
 			var switchResult = await switchTask;
 
 			Assert.True(transferResult.IsSuccess, transferResult.Error?.Message);
-			if (!switchResult.IsSuccess)
-				Assert.Equal("Enrollment.ConcurrencyConflict", switchResult.Error!.Code);
+			Assert.True(switchResult.IsSuccess, switchResult.Error?.Message);
 
 			await using var verifyDb = new AcademyDbContext(options);
 			var allEnrollments = await verifyDb.Enrollments
@@ -434,33 +433,24 @@ public sealed class SqlServerAcademyUnitConcurrencyTests
 				.Where(e => e.MemberId == memberId)
 				.ToListAsync();
 
+			Assert.Equal(2, allEnrollments.Count);
 			var activeEnrollment = Assert.Single(allEnrollments, e => e.Status == EEnrollmentStatus.Active);
+			var closedEnrollment = Assert.Single(allEnrollments, e => e.Status == EEnrollmentStatus.Closed);
 			var finalMember = await verifyDb.Members.SingleAsync(m => m.Id == memberId);
 
+			// Invariantes finais de integridade relacional e financeira
 			Assert.Equal(unitBId, finalMember.HomeUnitId);
 			Assert.Equal(unitBId, activeEnrollment.HomeUnitId);
-
-			if (switchResult.IsSuccess)
+			Assert.Equal(6, activeEnrollment.Installments.Count);
+			Assert.All(activeEnrollment.Installments, i =>
 			{
-				Assert.Equal(2, allEnrollments.Count);
-				Assert.Equal(6, activeEnrollment.Installments.Count);
-				Assert.All(activeEnrollment.Installments, i =>
-				{
-					Assert.Equal(activeEnrollment.Id, i.EnrollmentId);
-					Assert.Equal(unitBId, i.UnitId);
-				});
+				Assert.Equal(activeEnrollment.Id, i.EnrollmentId);
+				Assert.Equal(unitBId, i.UnitId);
+			});
 
-				var closedEnrollment = Assert.Single(allEnrollments, e => e.Status == EEnrollmentStatus.Closed);
-				var closedInstallment = Assert.Single(closedEnrollment.Installments);
-				Assert.Equal(EInstallmentStatus.Canceled, closedInstallment.Status);
-				Assert.Equal(unitAId, closedInstallment.UnitId);
-			}
-			else
-			{
-				Assert.Single(allEnrollments);
-				var originalInstallment = Assert.Single(activeEnrollment.Installments);
-				Assert.Equal(unitAId, originalInstallment.UnitId);
-			}
+			var closedInstallment = Assert.Single(closedEnrollment.Installments);
+			Assert.Equal(EInstallmentStatus.Canceled, closedInstallment.Status);
+			Assert.Equal(unitAId, closedInstallment.UnitId);
 		}
 		finally
 		{

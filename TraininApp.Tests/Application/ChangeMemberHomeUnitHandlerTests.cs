@@ -330,6 +330,8 @@ public sealed class ChangeMemberHomeUnitHandlerTests
 		public Task<PagedResult<Member>> ListPagedAsync(int page, int pageSize, bool? active = null, bool? parQSigned = null, string? search = null, CancellationToken cancellationToken = default) => throw new NotImplementedException();
 		public Task<bool> ExistsByTaxIdAsync(string taxId, Guid? excludeMemberId = null, CancellationToken cancellationToken = default) => throw new NotImplementedException();
 		public Task<bool> HasActiveEnrollmentsOrPendingInstallmentsAsync(Guid memberId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+		public Task<Guid?> GetHomeUnitIdAsync(Guid memberId, CancellationToken cancellationToken = default)
+			=> Task.FromResult(items.TryGetValue(memberId, out var m) ? (Guid?)m.HomeUnitId : null);
 	}
 
 	private sealed class FakeAcademyUnitRepository(params AcademyUnit[] initial) : IAcademyUnitRepository
@@ -378,5 +380,7 @@ public sealed class ChangeMemberHomeUnitHandlerTests
 		public Task<Enrollment?> GetActiveWithInstallmentsByMemberIdAsync(Guid memberId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
 		public Task<PagedResult<EnrollmentSummaryDto>> ListPagedAsync(int page, int pageSize, Guid? memberId = null, Guid? homeUnitId = null, EEnrollmentStatus? status = null, CancellationToken cancellationToken = default) => throw new NotImplementedException();
 		public Task<List<Enrollment>> GetActiveCandidatesForExpirationAsync(DateOnly maxCandidateLocalDate, int batchSize = 200, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+		public Task<(Guid HomeUnitId, Guid MemberId)?> GetUnitIdsAsync(Guid enrollmentId, CancellationToken cancellationToken = default)
+			=> Task.FromResult<(Guid HomeUnitId, Guid MemberId)?>(null);
 	}
 }

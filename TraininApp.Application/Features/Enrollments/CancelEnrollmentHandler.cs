@@ -2,10 +2,11 @@ using TraininApp.Application.Abstractions;
 using TraininApp.Application.Common;
 using TraininApp.Application.Dtos;
 using TraininApp.Application.Exceptions;
-using TraininApp.Application.Features.Enrollments;
 using TraininApp.Application.Interfaces;
 using TraininApp.Domain.Common;
 using TraininApp.Domain.Interfaces;
+
+namespace TraininApp.Application.Features.Enrollments;
 
 public sealed class CancelEnrollmentHandler(
 	IEnrollmentRepository enrollmentRepository,
@@ -22,21 +23,17 @@ public sealed class CancelEnrollmentHandler(
 
 	public async Task<Result<EnrollmentDto>> Handle(CancelEnrollmentCommand command, CancellationToken cancellationToken)
 	{
-		// Fase 1: Leituras iniciais — honram RequestAborted
-		var initialEnrollment = await enrollmentRepository.GetWithInstallmentsAsync(command.EnrollmentId, cancellationToken);
-		if (initialEnrollment is null)
+		// Fase 1: Descoberta preliminar leve (AsNoTracking) — não popula ChangeTracker
+		var initialEnrollmentIds = await enrollmentRepository.GetUnitIdsAsync(command.EnrollmentId, cancellationToken);
+		if (initialEnrollmentIds is null)
 			return Result<EnrollmentDto>.Failure("Enrollment.NotFound", "Matrícula não encontrada.");
 
-		var plan = await planRepository.GetByIdIncludingInactiveAsync(initialEnrollment.PlanId, cancellationToken);
-		if (plan is null)
-			return Result<EnrollmentDto>.Failure("Plan.NotFound", "Plano não encontrado.");
-
-		var initialMember = await memberRepository.GetByIdIncludingInactiveAsync(initialEnrollment.MemberId, cancellationToken);
-		if (initialMember is null)
+		var initialMemberUnitId = await memberRepository.GetHomeUnitIdAsync(initialEnrollmentIds.Value.MemberId, cancellationToken);
+		if (initialMemberUnitId is null)
 			return Result<EnrollmentDto>.Failure("Member.NotFound", "Membro não encontrado.");
 
-		var observedEnrollmentUnitId = initialEnrollment.HomeUnitId;
-		var observedMemberUnitId = initialMember.HomeUnitId;
+		var observedEnrollmentUnitId = initialEnrollmentIds.Value.HomeUnitId;
+		var observedMemberUnitId = initialMemberUnitId.Value;
 		var commitTimeout = ((IIrreversibleCommand)command).CommitTimeout;
 
 		for (var attempt = 1; attempt <= MaxLockStabilizationAttempts; attempt++)
@@ -50,9 +47,14 @@ public sealed class CancelEnrollmentHandler(
 				unitsToLock,
 				async ct =>
 				{
+					// Fase 2: Releitura rastreada exclusivamente dentro do escopo protegido pelo lock
 					var enrollment = await enrollmentRepository.GetWithInstallmentsAsync(command.EnrollmentId, ct);
 					if (enrollment is null)
 						return Result<EnrollmentDto>.Failure("Enrollment.NotFound", "Matrícula não encontrada.");
+
+					var plan = await planRepository.GetByIdIncludingInactiveAsync(enrollment.PlanId, ct);
+					if (plan is null)
+						return Result<EnrollmentDto>.Failure("Plan.NotFound", "Plano não encontrado.");
 
 					var member = await memberRepository.GetByIdIncludingInactiveAsync(enrollment.MemberId, ct);
 					if (member is null)
@@ -76,7 +78,6 @@ public sealed class CancelEnrollmentHandler(
 					{
 						enrollmentDomainService.CancelEnrollment(enrollment, plan, todayLocal);
 
-						// Ponto de não retorno atingido: commit protegido com timeout da aplicação
 						using var commitCts = IrreversibleOperationPolicy.CreateCommitTokenSource(commitTimeout);
 
 						await timelineService.AddEnrollmentCancelledAsync(member.Id, enrollment.Id, commitCts.Token);

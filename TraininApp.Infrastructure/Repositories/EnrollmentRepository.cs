@@ -36,19 +36,19 @@ public sealed class EnrollmentRepository(AcademyDbContext db) : Repository<Enrol
 				e.EndDate,
 				e.AgreedMonthlyAmount,
 				e.Status,
-			e.Installments
-				.OrderBy(i => i.InstallmentNumber)
-				.Select(i => new InstallmentDto(
-					i.Id,
-					i.UnitId,
-					i.InstallmentNumber,
-					i.DueDate,
-					i.Amount,
-					i.IsCancellationFee,
-					i.PaymentDate,
-					i.PaymentMethod,
-					i.Status))
-				.ToList()))
+				e.Installments
+					.OrderBy(i => i.InstallmentNumber)
+					.Select(i => new InstallmentDto(
+						i.Id,
+						i.UnitId,
+						i.InstallmentNumber,
+						i.DueDate,
+						i.Amount,
+						i.IsCancellationFee,
+						i.PaymentDate,
+						i.PaymentMethod,
+						i.Status))
+					.ToList()))
 			.SingleOrDefaultAsync(cancellationToken);
 
 	public async Task<PagedResult<EnrollmentSummaryDto>> ListPagedAsync(
@@ -124,4 +124,14 @@ public sealed class EnrollmentRepository(AcademyDbContext db) : Repository<Enrol
 					 e.Status == EEnrollmentStatus.Pending ||
 					 e.Status == EEnrollmentStatus.Frozen),
 				cancellationToken);
+
+	public async Task<(Guid HomeUnitId, Guid MemberId)?> GetUnitIdsAsync(Guid enrollmentId, CancellationToken cancellationToken = default)
+	{
+		var info = await _db.Enrollments.IgnoreQueryFilters().AsNoTracking()
+			.Where(e => e.Id == enrollmentId)
+			.Select(e => new { e.HomeUnitId, e.MemberId })
+			.SingleOrDefaultAsync(cancellationToken);
+
+		return info is null ? null : (info.HomeUnitId, info.MemberId);
+	}
 }

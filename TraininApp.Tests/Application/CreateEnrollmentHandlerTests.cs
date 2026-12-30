@@ -413,6 +413,8 @@ public sealed class CreateEnrollmentHandlerTests
 		public Task<PagedResult<Member>> ListPagedAsync(int page, int pageSize, bool? active = null, bool? parQSigned = null, string? search = null, Guid? homeUnitId = null, CancellationToken cancellationToken = default) => Task.FromResult(new PagedResult<Member>([], page, pageSize, 0));
 		public Task<bool> ExistsByTaxIdAsync(string taxId, Guid? excludeMemberId = null, CancellationToken cancellationToken = default) => Task.FromResult(false);
 		public Task<bool> HasActiveEnrollmentsOrPendingInstallmentsAsync(Guid memberId, CancellationToken cancellationToken = default) => Task.FromResult(false);
+		public Task<Guid?> GetHomeUnitIdAsync(Guid memberId, CancellationToken cancellationToken = default)
+			=> Task.FromResult(_items.TryGetValue(memberId, out var m) ? (Guid?)m.HomeUnitId : null);
 	}
 
 	private sealed class FakePlanRepository : IPlanRepository
@@ -460,5 +462,6 @@ public sealed class CreateEnrollmentHandlerTests
 		public Task<PagedResult<EnrollmentSummaryDto>> ListPagedAsync(int page, int pageSize, Guid? memberId = null, Guid? homeUnitId = null, EEnrollmentStatus? status = null, CancellationToken cancellationToken = default) => Task.FromResult(new PagedResult<EnrollmentSummaryDto>([], page, pageSize, 0));
 		public Task<List<Enrollment>> GetActiveCandidatesForExpirationAsync(DateOnly maxCandidateLocalDate, int batchSize = 200, CancellationToken cancellationToken = default) => Task.FromResult<List<Enrollment>>([]);
 		public Task<bool> HasOngoingEnrollmentAsync(Guid memberId, CancellationToken cancellationToken = default) => Task.FromResult(HasOngoing);
+		public Task<(Guid HomeUnitId, Guid MemberId)?> GetUnitIdsAsync(Guid enrollmentId, CancellationToken cancellationToken = default) => Task.FromResult<(Guid HomeUnitId, Guid MemberId)?>(null);
 	}
 }

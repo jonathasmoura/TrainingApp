@@ -22,21 +22,21 @@ public sealed class SwitchPlanHandler(
 
 	public async Task<Result<EnrollmentDto>> Handle(SwitchPlanCommand command, CancellationToken cancellationToken)
 	{
-		// Fase 1: Leituras iniciais — honram RequestAborted
-		var initialEnrollment = await enrollmentRepository.GetWithInstallmentsAsync(command.EnrollmentId, cancellationToken);
-		if (initialEnrollment is null)
+		// Fase 1: Descoberta preliminar leve (AsNoTracking) — não popula ChangeTracker
+		var initialEnrollmentIds = await enrollmentRepository.GetUnitIdsAsync(command.EnrollmentId, cancellationToken);
+		if (initialEnrollmentIds is null)
 			return Result<EnrollmentDto>.Failure("Enrollment.NotFound", "Matrícula não encontrada.");
 
 		var newPlan = await planRepository.GetByIdIncludingInactiveAsync(command.NewPlanId, cancellationToken);
 		if (newPlan is null)
 			return Result<EnrollmentDto>.Failure("Plan.NotFound", "Novo plano não encontrado.");
 
-		var initialMember = await memberRepository.GetByIdIncludingInactiveAsync(initialEnrollment.MemberId, cancellationToken);
-		if (initialMember is null)
+		var initialMemberUnitId = await memberRepository.GetHomeUnitIdAsync(initialEnrollmentIds.Value.MemberId, cancellationToken);
+		if (initialMemberUnitId is null)
 			return Result<EnrollmentDto>.Failure("Member.NotFound", "Membro não encontrado.");
 
-		var observedEnrollmentUnitId = initialEnrollment.HomeUnitId;
-		var observedMemberUnitId = initialMember.HomeUnitId;
+		var observedEnrollmentUnitId = initialEnrollmentIds.Value.HomeUnitId;
+		var observedMemberUnitId = initialMemberUnitId.Value;
 		var commitTimeout = ((IIrreversibleCommand)command).CommitTimeout;
 
 		for (var attempt = 1; attempt <= MaxLockStabilizationAttempts; attempt++)
@@ -50,6 +50,7 @@ public sealed class SwitchPlanHandler(
 				unitsToLock,
 				async ct =>
 				{
+					// Fase 2: Releitura rastreada exclusivamente dentro do escopo protegido pelo lock
 					var currentEnrollment = await enrollmentRepository.GetWithInstallmentsAsync(command.EnrollmentId, ct);
 					if (currentEnrollment is null)
 						return Result<EnrollmentDto>.Failure("Enrollment.NotFound", "Matrícula não encontrada.");
@@ -84,7 +85,6 @@ public sealed class SwitchPlanHandler(
 							todayLocal: todayLocal,
 							waiveEnrollmentFee: command.WaiveEnrollmentFee);
 
-						// Ponto de não retorno atingido: commit protegido com timeout da aplicação
 						using var commitCts = IrreversibleOperationPolicy.CreateCommitTokenSource(commitTimeout);
 
 						enrollmentRepository.Add(switchResult.NewEnrollment);

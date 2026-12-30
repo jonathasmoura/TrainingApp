@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore;
 using TraininApp.Application.Abstractions;
 using TraininApp.Application.Common;
 using TraininApp.Application.Dtos;
@@ -24,15 +23,16 @@ public sealed class CreateEnrollmentHandler(
 
 	public async Task<Result<EnrollmentDto>> Handle(CreateEnrollmentCommand command, CancellationToken cancellationToken)
 	{
-		var initialMember = await memberRepository.GetByIdIncludingInactiveAsync(command.MemberId, cancellationToken);
-		if (initialMember is null)
+		// Fase 1: Descoberta preliminar leve (AsNoTracking) — não popula ChangeTracker
+		var initialMemberHomeUnitId = await memberRepository.GetHomeUnitIdAsync(command.MemberId, cancellationToken);
+		if (initialMemberHomeUnitId is null)
 			return Result<EnrollmentDto>.Failure("Member.NotFound", "Membro não encontrado.");
 
 		var plan = await planRepository.GetByIdIncludingInactiveAsync(command.PlanId, cancellationToken);
 		if (plan is null)
 			return Result<EnrollmentDto>.Failure("Plan.NotFound", "Plano não encontrado.");
 
-		var observedMemberHomeUnitId = initialMember.HomeUnitId;
+		var observedMemberHomeUnitId = initialMemberHomeUnitId.Value;
 
 		for (var attempt = 1; attempt <= MaxLockStabilizationAttempts; attempt++)
 		{
@@ -45,6 +45,7 @@ public sealed class CreateEnrollmentHandler(
 				unitsToLock,
 				async ct =>
 				{
+					// Fase 2: Releitura rastreada exclusivamente dentro do escopo protegido pelo lock
 					var member = await memberRepository.GetByIdIncludingInactiveAsync(command.MemberId, ct);
 					if (member is null)
 						return Result<EnrollmentDto>.Failure("Member.NotFound", "Membro não encontrado.");
@@ -116,4 +117,3 @@ public sealed class CreateEnrollmentHandler(
 			|| exception.ConstraintName?.Contains("Enrollments.MemberId", StringComparison.OrdinalIgnoreCase) == true;
 	}
 }
-

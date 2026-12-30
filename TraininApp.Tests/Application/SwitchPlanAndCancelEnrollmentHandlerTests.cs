@@ -350,6 +350,7 @@ public sealed class SwitchPlanAndCancelEnrollmentHandlerTests
 		public void Remove(Member member) => _items.Remove(member.Id);
 		public Task<Member?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) => Task.FromResult(_items.TryGetValue(id, out var m) && m.Active ? m : null);
 		public Task<Member?> GetByIdIncludingInactiveAsync(Guid id, CancellationToken cancellationToken = default) => Task.FromResult(_items.GetValueOrDefault(id));
+		public Task<Guid?> GetHomeUnitIdAsync(Guid memberId, CancellationToken cancellationToken = default) => Task.FromResult(_items.TryGetValue(memberId, out var m) ? (Guid?)m.HomeUnitId : null);
 		public Task<IReadOnlyList<Member>> ListAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Member>>(_items.Values.ToList());
 		public Task<PagedResult<Member>> ListPagedAsync(int page, int pageSize, bool? active = null, bool? parQSigned = null, string? search = null, Guid? homeUnitId = null, CancellationToken cancellationToken = default) => Task.FromResult(new PagedResult<Member>([], page, pageSize, 0));
 		public Task<bool> ExistsByTaxIdAsync(string taxId, Guid? excludeMemberId = null, CancellationToken cancellationToken = default) => Task.FromResult(false);
@@ -408,5 +409,6 @@ public sealed class SwitchPlanAndCancelEnrollmentHandlerTests
 		public Task<PagedResult<EnrollmentSummaryDto>> ListPagedAsync(int page, int pageSize, Guid? memberId = null, Guid? homeUnitId = null, EEnrollmentStatus? status = null, CancellationToken cancellationToken = default) => Task.FromResult(new PagedResult<EnrollmentSummaryDto>([], page, pageSize, 0));
 		public Task<List<Enrollment>> GetActiveCandidatesForExpirationAsync(DateOnly maxCandidateLocalDate, int batchSize = 200, CancellationToken cancellationToken = default) => Task.FromResult<List<Enrollment>>([]);
 		public Task<bool> HasOngoingEnrollmentAsync(Guid memberId, CancellationToken cancellationToken = default) => Task.FromResult(_items.Values.Any(e => e.MemberId == memberId && e.Status is EEnrollmentStatus.Active or EEnrollmentStatus.Frozen));
+		public Task<(Guid HomeUnitId, Guid MemberId)?> GetUnitIdsAsync(Guid enrollmentId, CancellationToken cancellationToken = default) => Task.FromResult(_items.TryGetValue(enrollmentId, out var e) ? ((Guid HomeUnitId, Guid MemberId)?)(e.HomeUnitId, e.MemberId) : null);
 	}
 }

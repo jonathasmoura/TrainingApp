@@ -17,6 +17,7 @@ public interface IMemberRepository : IRepository<Member>
 	Task<bool> ExistsByTaxIdAsync(string taxId, Guid? excludeMemberId = null, CancellationToken cancellationToken = default);
 	Task<bool> HasActiveEnrollmentsOrPendingInstallmentsAsync(Guid memberId, CancellationToken cancellationToken = default);
 	Task<Member?> GetByIdIncludingInactiveAsync(Guid id, CancellationToken cancellationToken = default);
+	Task<Guid?> GetHomeUnitIdAsync(Guid memberId, CancellationToken cancellationToken = default);
 	void Remove(Member member);
 }
 
