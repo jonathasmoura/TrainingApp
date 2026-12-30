@@ -442,11 +442,15 @@ public sealed class SqlServerAcademyUnitConcurrencyTests
 			Assert.Equal(unitBId, finalMember.HomeUnitId);
 			Assert.Equal(unitBId, activeEnrollment.HomeUnitId);
 			Assert.Equal(6, activeEnrollment.Installments.Count);
+
+			// Todas as parcelas da nova matrícula devem pertencer atomicamente à mesma unidade:
+			// unitBId (se Transfer serializou antes) ou unitAId (se SwitchPlan serializou antes, preservando UnitId imutável)
+			var installmentUnits = activeEnrollment.Installments.Select(i => i.UnitId).Distinct().ToList();
+			var consistentInstallmentUnitId = Assert.Single(installmentUnits);
+			Assert.Contains(consistentInstallmentUnitId, new[] { unitAId, unitBId });
+
 			Assert.All(activeEnrollment.Installments, i =>
-			{
-				Assert.Equal(activeEnrollment.Id, i.EnrollmentId);
-				Assert.Equal(unitBId, i.UnitId);
-			});
+				Assert.Equal(activeEnrollment.Id, i.EnrollmentId));
 
 			var closedInstallment = Assert.Single(closedEnrollment.Installments);
 			Assert.Equal(EInstallmentStatus.Canceled, closedInstallment.Status);
