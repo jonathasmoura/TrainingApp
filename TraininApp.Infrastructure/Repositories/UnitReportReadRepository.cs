@@ -1,8 +1,6 @@
 using Microsoft.EntityFrameworkCore;
-using TraininApp.Application.Common;
 using TraininApp.Application.Dtos;
 using TraininApp.Application.Interfaces;
-using TraininApp.Domain.Entities;
 using TraininApp.Domain.Enums;
 using TraininApp.Infrastructure.Persistence;
 
@@ -91,12 +89,11 @@ public sealed class UnitReportReadRepository(
 			overdueRevenue,
 			checkInsCount);
 	}
-
 	public async Task<UnitFinancialReportDto?> GetUnitFinancialReportAsync(
-		Guid unitId,
-		DateOnly fromDate,
-		DateOnly toDate,
-		CancellationToken cancellationToken = default)
+	Guid unitId,
+	DateOnly fromDate,
+	DateOnly toDate,
+	CancellationToken cancellationToken = default)
 	{
 		var unit = await dbContext.AcademyUnits
 			.IgnoreQueryFilters()
@@ -186,19 +183,18 @@ public sealed class UnitReportReadRepository(
 				installment.IsCancellationFee
 			})
 			.ToListAsync(cancellationToken);
-
 		var overdueInstallments = overdueRows
-			.Select(row => new UnitOverdueInstallmentDto(
-				row.Id,
-				row.EnrollmentId,
-				row.MemberId,
-				row.MemberName,
-				row.InstallmentNumber,
-				row.DueDate,
-				Math.Max(0, todayLocal.DayNumber - row.DueDate.DayNumber),
-				row.Amount,
-				row.IsCancellationFee))
-			.ToList();
+	.Select(row => new UnitOverdueInstallmentDto(
+		row.Id,
+		row.EnrollmentId,
+		row.MemberId,
+		row.MemberName,
+		row.InstallmentNumber,
+		row.DueDate,
+		Math.Max(0, todayLocal.DayNumber - row.DueDate.DayNumber),
+		row.Amount,
+		row.IsCancellationFee))
+	.ToList();
 
 		var totalOverdueRevenue = overdueInstallments.Sum(x => x.Amount);
 		var overdueInstallmentsCount = overdueInstallments.Count;
@@ -224,5 +220,165 @@ public sealed class UnitReportReadRepository(
 			DelinquencyRatePercentage: delinquencyRatePercentage,
 			SettledByPaymentMethod: settledByPaymentMethod,
 			OverdueInstallments: overdueInstallments);
+	}
+
+	public async Task<UnitOperationalReportDto?> GetUnitOperationalReportAsync(
+		Guid unitId,
+		DateOnly fromDate,
+		DateOnly toDate,
+		CancellationToken cancellationToken = default)
+	{
+		var unit = await dbContext.AcademyUnits
+			.IgnoreQueryFilters()
+			.AsNoTracking()
+			.SingleOrDefaultAsync(u => u.Id == unitId, cancellationToken);
+
+		if (unit is null)
+			return null;
+
+		var activeMembersCount = await dbContext.Members
+			.AsNoTracking()
+			.CountAsync(m => m.HomeUnitId == unitId, cancellationToken);
+
+		var enrollmentStatuses = await dbContext.Enrollments
+			.AsNoTracking()
+			.Where(e => e.HomeUnitId == unitId && (e.Status == EEnrollmentStatus.Active || e.Status == EEnrollmentStatus.Frozen))
+			.Select(e => e.Status)
+			.ToListAsync(cancellationToken);
+
+		var activeEnrollmentsCount = enrollmentStatuses.Count(s => s == EEnrollmentStatus.Active);
+		var frozenEnrollmentsCount = enrollmentStatuses.Count(s => s == EEnrollmentStatus.Frozen);
+
+		var checkInRows = await dbContext.UnitCheckIns
+			.AsNoTracking()
+			.Where(c => c.UnitId == unitId && c.LocalDate >= fromDate && c.LocalDate <= toDate)
+			.Select(c => new { c.LocalDate, c.MemberId })
+			.ToListAsync(cancellationToken);
+
+		var totalCheckInsCount = checkInRows.Count;
+		var uniqueMembersCheckedInCount = checkInRows.Select(c => c.MemberId).Distinct().Count();
+		var totalDaysInPeriod = Math.Max(1, toDate.DayNumber - fromDate.DayNumber + 1);
+		var averageDailyCheckIns = Math.Round((decimal)totalCheckInsCount / totalDaysInPeriod, 2, MidpointRounding.AwayFromZero);
+
+		var dailyCheckIns = checkInRows
+			.GroupBy(c => c.LocalDate)
+			.OrderBy(g => g.Key)
+			.Select(g => new UnitDailyCheckInSummaryDto(
+				g.Key,
+				g.Count(),
+				g.Select(x => x.MemberId).Distinct().Count()))
+			.ToList();
+		var minTransferUtc = fromDate.AddDays(-1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+		var maxTransferUtc = toDate.AddDays(2).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+		var outboundMarker = $"de '{unitId}'";
+
+		var transferEntries = await dbContext.TimelineEntries
+			.AsNoTracking()
+			.Where(t => t.EventType == "MemberHomeUnitTransferred"
+				&& t.OccurredAtUtc >= minTransferUtc
+				&& t.OccurredAtUtc < maxTransferUtc
+				&& (t.RelatedEntityId == unitId || t.Description.Contains(outboundMarker)))
+			.OrderByDescending(t => t.OccurredAtUtc)
+			.ToListAsync(cancellationToken);
+
+		var transfersInPeriod = transferEntries
+			.Select(entry =>
+			{
+				var utcOffset = new DateTimeOffset(DateTime.SpecifyKind(entry.OccurredAtUtc, DateTimeKind.Utc));
+				var localDate = unit.GetLocalDate(utcOffset);
+				return new { Entry = entry, LocalDate = localDate };
+			})
+			.Where(x => x.LocalDate >= fromDate && x.LocalDate <= toDate)
+			.ToList();
+
+		var memberIds = transfersInPeriod
+			.Where(x => x.Entry.MemberId.HasValue)
+			.Select(x => x.Entry.MemberId!.Value)
+			.Distinct()
+			.ToList();
+
+		var memberNames = await dbContext.Members
+			.IgnoreQueryFilters()
+			.AsNoTracking()
+			.Where(m => memberIds.Contains(m.Id))
+			.ToDictionaryAsync(m => m.Id, m => m.Name, cancellationToken);
+
+		var parsedTransfers = transfersInPeriod
+			.Select(x =>
+			{
+				var isInbound = x.Entry.RelatedEntityId == unitId;
+				var direction = isInbound ? "Inbound" : "Outbound";
+				var counterpartyId = ParseCounterpartyUnitId(x.Entry.Description, isInbound, x.Entry.RelatedEntityId);
+				return new
+				{
+					x.Entry,
+					x.LocalDate,
+					Direction = direction,
+					CounterpartyUnitId = counterpartyId
+				};
+			})
+			.ToList();
+
+		var counterpartyIds = parsedTransfers
+			.Where(x => x.CounterpartyUnitId.HasValue)
+			.Select(x => x.CounterpartyUnitId!.Value)
+			.Distinct()
+			.ToList();
+
+		var unitNames = await dbContext.AcademyUnits
+			.IgnoreQueryFilters()
+			.AsNoTracking()
+			.Where(u => counterpartyIds.Contains(u.Id))
+			.ToDictionaryAsync(u => u.Id, u => u.Name, cancellationToken);
+
+		var transfers = parsedTransfers
+			.Select(x => new UnitTransferHistoryItemDto(
+				TimelineEntryId: x.Entry.Id,
+				MemberId: x.Entry.MemberId ?? Guid.Empty,
+				MemberName: x.Entry.MemberId.HasValue && memberNames.TryGetValue(x.Entry.MemberId.Value, out var mName) ? mName : string.Empty,
+				Direction: x.Direction,
+				CounterpartyUnitId: x.CounterpartyUnitId,
+				CounterpartyUnitName: x.CounterpartyUnitId.HasValue && unitNames.TryGetValue(x.CounterpartyUnitId.Value, out var uName) ? uName : null,
+				OccurredAtUtc: x.Entry.OccurredAtUtc,
+				LocalDate: x.LocalDate))
+			.ToList();
+
+		var inboundTransfersCount = transfers.Count(t => t.Direction == "Inbound");
+		var outboundTransfersCount = transfers.Count(t => t.Direction == "Outbound");
+
+		return new UnitOperationalReportDto(
+			UnitId: unit.Id,
+			UnitName: unit.Name,
+			FromDate: fromDate,
+			ToDate: toDate,
+			ActiveMembersCount: activeMembersCount,
+			ActiveEnrollmentsCount: activeEnrollmentsCount,
+			FrozenEnrollmentsCount: frozenEnrollmentsCount,
+			TotalCheckInsCount: totalCheckInsCount,
+			UniqueMembersCheckedInCount: uniqueMembersCheckedInCount,
+			AverageDailyCheckIns: averageDailyCheckIns,
+			InboundTransfersCount: inboundTransfersCount,
+			OutboundTransfersCount: outboundTransfersCount,
+			DailyCheckIns: dailyCheckIns,
+			Transfers: transfers);
+	}
+
+	private static Guid? ParseCounterpartyUnitId(string description, bool isInbound, Guid? relatedEntityId)
+	{
+		if (!isInbound)
+			return relatedEntityId;
+
+		const string prefix = "de '";
+		var startIndex = description.IndexOf(prefix, StringComparison.Ordinal);
+		if (startIndex < 0)
+			return null;
+
+		startIndex += prefix.Length;
+		var endIndex = description.IndexOf('\'', startIndex);
+		if (endIndex <= startIndex)
+			return null;
+
+		var rawGuid = description[startIndex..endIndex];
+		return Guid.TryParse(rawGuid, out var parsed) ? parsed : null;
 	}
 }

@@ -190,5 +190,8 @@ public sealed class GetUnitFinancialReportHandlerTests
 
 		public Task<UnitFinancialReportDto?> GetUnitFinancialReportAsync(Guid unitId, DateOnly fromDate, DateOnly toDate, CancellationToken cancellationToken = default)
 			=> Task.FromResult(_financialReports.GetValueOrDefault((unitId, fromDate, toDate)));
+
+		public Task<UnitOperationalReportDto?> GetUnitOperationalReportAsync(Guid unitId, DateOnly fromDate, DateOnly toDate, CancellationToken cancellationToken = default)
+	=> Task.FromResult<UnitOperationalReportDto?>(null);
 	}
 }

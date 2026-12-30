@@ -15,4 +15,10 @@ public interface IUnitReportReadRepository
 		DateOnly fromDate,
 		DateOnly toDate,
 		CancellationToken cancellationToken = default);
+
+	Task<UnitOperationalReportDto?> GetUnitOperationalReportAsync(
+		Guid unitId,
+		DateOnly fromDate,
+		DateOnly toDate,
+		CancellationToken cancellationToken = default);
 }
