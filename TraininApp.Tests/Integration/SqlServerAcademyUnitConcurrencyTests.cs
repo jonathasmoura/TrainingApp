@@ -1,5 +1,6 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using TraininApp.Application.Features.AcademyUnits;
 using TraininApp.Application.Features.Enrollments;
 using TraininApp.Application.Features.Members;
@@ -18,6 +19,17 @@ public sealed class SqlServerAcademyUnitConcurrencyTests
 	private static string GetConnectionString() =>
 		Environment.GetEnvironmentVariable("TRAININAPP_SQLSERVER_TEST_CONNECTION")
 		?? "Server=(localdb)\\mssqllocaldb;Database=TraininApp_UnitConcurrencyTests;Trusted_Connection=True;TrustServerCertificate=True;";
+
+	private static DbContextOptions<AcademyDbContext> CreateIsolatedOptions(string baseConnectionString)
+	{
+		var builder = new SqlConnectionStringBuilder(baseConnectionString)
+		{
+			InitialCatalog = $"TraininApp_Concurrency_{Guid.NewGuid():N}"
+		};
+		return new DbContextOptionsBuilder<AcademyDbContext>()
+			.UseSqlServer(builder.ConnectionString)
+			.Options;
+	}
 
 	private static async Task<bool> IsSqlServerAvailableAsync(string connectionString)
 	{
@@ -61,230 +73,399 @@ public sealed class SqlServerAcademyUnitConcurrencyTests
 	[Fact]
 	public async Task SqlServer_ConcurrentTransferAndTargetDeactivation_SerializesAndMaintainsInvariant()
 	{
-		var connectionString = GetConnectionString();
-		if (!await IsSqlServerAvailableAsync(connectionString))
+		var baseConnectionString = GetConnectionString();
+		if (!await IsSqlServerAvailableAsync(baseConnectionString))
 			Assert.Fail("SQL Server / LocalDB deve estar disponível para executar o teste de concorrência real.");
 
-		var options = new DbContextOptionsBuilder<AcademyDbContext>().UseSqlServer(connectionString).Options;
+		var options = CreateIsolatedOptions(baseConnectionString);
 		await InitializeDatabaseAsync(options);
 
-		Guid memberId;
-		Guid targetUnitId;
-
-		await using (var seedDb = new AcademyDbContext(options))
+		try
 		{
-			var targetUnit = new AcademyUnit("UNIT-B", "Filial Sul", "11222333000181");
-			var userId = Guid.CreateVersion7();
-			seedDb.Users.Add(CreateUser(userId));
-			seedDb.AcademyUnits.Add(targetUnit);
+			Guid memberId;
+			Guid targetUnitId;
 
-			var member = new Member(userId, "Aluno Concorrência", "12345678901", new DateOnly(1995, 5, 10), homeUnitId: AcademyUnit.DefaultHeadquartersId);
-			seedDb.Members.Add(member);
+			await using (var seedDb = new AcademyDbContext(options))
+			{
+				var targetUnit = new AcademyUnit("UNIT-B", "Filial Sul", "11222333000181");
+				var userId = Guid.CreateVersion7();
+				seedDb.Users.Add(CreateUser(userId));
+				seedDb.AcademyUnits.Add(targetUnit);
 
-			await seedDb.SaveChangesAsync();
-			memberId = member.Id;
-			targetUnitId = targetUnit.Id;
+				var member = new Member(userId, "Aluno Concorrência", "12345678901", new DateOnly(1995, 5, 10), homeUnitId: AcademyUnit.DefaultHeadquartersId);
+				seedDb.Members.Add(member);
+
+				await seedDb.SaveChangesAsync();
+				memberId = member.Id;
+				targetUnitId = targetUnit.Id;
+			}
+
+			var transferTask = Task.Run(async () =>
+			{
+				await using var db = new AcademyDbContext(options);
+				var handler = new ChangeMemberHomeUnitHandler(
+					new MemberRepository(db),
+					new AcademyUnitRepository(db),
+					new EnrollmentRepository(db),
+					new MemberTransferDomainService(),
+					new TimelineService(db, TimeProvider.System),
+					new UnitOfWork(db),
+					new AcademyUnitConcurrencyService(db),
+					TimeProvider.System);
+
+				return await handler.Handle(new ChangeMemberHomeUnitCommand(memberId, targetUnitId), CancellationToken.None);
+			});
+
+			var deactivateTask = Task.Run(async () =>
+			{
+				await using var db = new AcademyDbContext(options);
+				var handler = new DeactivateAcademyUnitHandler(
+					new AcademyUnitRepository(db),
+					new TimelineService(db, TimeProvider.System),
+					new UnitOfWork(db),
+					new AcademyUnitConcurrencyService(db),
+					TimeProvider.System);
+
+				return await handler.Handle(new DeactivateAcademyUnitCommand(targetUnitId), CancellationToken.None);
+			});
+
+			await Task.WhenAll(transferTask, deactivateTask);
+
+			var transferResult = await transferTask;
+			var deactivateResult = await deactivateTask;
+
+			Assert.True(transferResult.IsSuccess ^ deactivateResult.IsSuccess);
+
+			await using var verifyDb = new AcademyDbContext(options);
+			var persistedMember = await verifyDb.Members.IgnoreQueryFilters().SingleAsync(m => m.Id == memberId);
+			var persistedTarget = await verifyDb.AcademyUnits.IgnoreQueryFilters().SingleAsync(u => u.Id == targetUnitId);
+
+			Assert.False(persistedMember.HomeUnitId == targetUnitId && !persistedTarget.Active);
 		}
-
-		var transferTask = Task.Run(async () =>
+		finally
 		{
-			await using var db = new AcademyDbContext(options);
-			var handler = new ChangeMemberHomeUnitHandler(
-				new MemberRepository(db),
-				new AcademyUnitRepository(db),
-				new EnrollmentRepository(db),
-				new MemberTransferDomainService(),
-				new TimelineService(db, TimeProvider.System),
-				new UnitOfWork(db),
-				new AcademyUnitConcurrencyService(db),
-				TimeProvider.System);
-
-			return await handler.Handle(new ChangeMemberHomeUnitCommand(memberId, targetUnitId), CancellationToken.None);
-		});
-
-		var deactivateTask = Task.Run(async () =>
-		{
-			await using var db = new AcademyDbContext(options);
-			var handler = new DeactivateAcademyUnitHandler(
-				new AcademyUnitRepository(db),
-				new TimelineService(db, TimeProvider.System),
-				new UnitOfWork(db),
-				new AcademyUnitConcurrencyService(db),
-				TimeProvider.System);
-
-			return await handler.Handle(new DeactivateAcademyUnitCommand(targetUnitId), CancellationToken.None);
-		});
-
-		await Task.WhenAll(transferTask, deactivateTask);
-
-		var transferResult = await transferTask;
-		var deactivateResult = await deactivateTask;
-
-		Assert.True(transferResult.IsSuccess ^ deactivateResult.IsSuccess);
-
-		await using var verifyDb = new AcademyDbContext(options);
-		var persistedMember = await verifyDb.Members.IgnoreQueryFilters().SingleAsync(m => m.Id == memberId);
-		var persistedTarget = await verifyDb.AcademyUnits.IgnoreQueryFilters().SingleAsync(u => u.Id == targetUnitId);
-
-		Assert.False(persistedMember.HomeUnitId == targetUnitId && !persistedTarget.Active);
-		await verifyDb.Database.EnsureDeletedAsync();
+			await using var cleanupDb = new AcademyDbContext(options);
+			await cleanupDb.Database.EnsureDeletedAsync();
+		}
 	}
 
 	[Fact]
 	public async Task SqlServer_ConcurrentEnrollmentCreationAndUnitDeactivation_SerializesAndMaintainsInvariant()
 	{
-		var connectionString = GetConnectionString();
-		if (!await IsSqlServerAvailableAsync(connectionString))
+		var baseConnectionString = GetConnectionString();
+		if (!await IsSqlServerAvailableAsync(baseConnectionString))
 			Assert.Fail("SQL Server / LocalDB deve estar disponível para executar o teste de concorrência real.");
 
-		var options = new DbContextOptionsBuilder<AcademyDbContext>().UseSqlServer(connectionString).Options;
+		var options = CreateIsolatedOptions(baseConnectionString);
 		await InitializeDatabaseAsync(options);
 
-		Guid memberId;
-		Guid planId;
-		Guid branchUnitId;
-
-		await using (var seedDb = new AcademyDbContext(options))
+		try
 		{
-			var branchUnit = new AcademyUnit("UNIT-C", "Filial Oeste", "22333444000192");
-			var userId = Guid.CreateVersion7();
-			seedDb.Users.Add(CreateUser(userId));
-			seedDb.AcademyUnits.Add(branchUnit);
+			Guid memberId;
+			Guid planId;
+			Guid branchUnitId;
 
-			var member = new Member(userId, "Aluno Matrícula", "98765432100", new DateOnly(1992, 8, 20), homeUnitId: AcademyUnit.DefaultHeadquartersId);
-			member.SignParQ(DateTime.UtcNow);
-			var plan = new Plan("Plano Mensal", 200m, 0m, 1, 5);
+			await using (var seedDb = new AcademyDbContext(options))
+			{
+				var branchUnit = new AcademyUnit("UNIT-C", "Filial Oeste", "22333444000192");
+				var userId = Guid.CreateVersion7();
+				seedDb.Users.Add(CreateUser(userId));
+				seedDb.AcademyUnits.Add(branchUnit);
 
-			seedDb.Members.Add(member);
-			seedDb.Plans.Add(plan);
-			await seedDb.SaveChangesAsync();
+				var member = new Member(userId, "Aluno Matrícula", "98765432100", new DateOnly(1992, 8, 20), homeUnitId: AcademyUnit.DefaultHeadquartersId);
+				member.SignParQ(DateTime.UtcNow);
+				var plan = new Plan("Plano Mensal", 200m, 0m, 1, 5);
 
-			memberId = member.Id;
-			planId = plan.Id;
-			branchUnitId = branchUnit.Id;
+				seedDb.Members.Add(member);
+				seedDb.Plans.Add(plan);
+				await seedDb.SaveChangesAsync();
+
+				memberId = member.Id;
+				planId = plan.Id;
+				branchUnitId = branchUnit.Id;
+			}
+
+			var enrollTask = Task.Run(async () =>
+			{
+				await using var db = new AcademyDbContext(options);
+				var handler = new CreateEnrollmentHandler(
+					new MemberRepository(db),
+					new PlanRepository(db),
+					new AcademyUnitRepository(db),
+					new EnrollmentRepository(db),
+					new TimelineService(db, TimeProvider.System),
+					new UnitOfWork(db),
+					new EnrollmentDomainService(),
+					new AcademyUnitConcurrencyService(db),
+					TimeProvider.System);
+
+				return await handler.Handle(
+					new CreateEnrollmentCommand(memberId, planId, branchUnitId, DateOnly.FromDateTime(DateTime.UtcNow)),
+					CancellationToken.None);
+			});
+
+			var deactivateTask = Task.Run(async () =>
+			{
+				await using var db = new AcademyDbContext(options);
+				var handler = new DeactivateAcademyUnitHandler(
+					new AcademyUnitRepository(db),
+					new TimelineService(db, TimeProvider.System),
+					new UnitOfWork(db),
+					new AcademyUnitConcurrencyService(db),
+					TimeProvider.System);
+
+				return await handler.Handle(new DeactivateAcademyUnitCommand(branchUnitId), CancellationToken.None);
+			});
+
+			await Task.WhenAll(enrollTask, deactivateTask);
+
+			var enrollResult = await enrollTask;
+			var deactivateResult = await deactivateTask;
+
+			Assert.True(enrollResult.IsSuccess ^ deactivateResult.IsSuccess);
+
+			await using var verifyDb = new AcademyDbContext(options);
+			var hasActiveEnrollment = await verifyDb.Enrollments.AnyAsync(e => e.HomeUnitId == branchUnitId && e.Status == EEnrollmentStatus.Active);
+			var persistedUnit = await verifyDb.AcademyUnits.IgnoreQueryFilters().SingleAsync(u => u.Id == branchUnitId);
+
+			Assert.False(hasActiveEnrollment && !persistedUnit.Active);
 		}
-
-		var enrollTask = Task.Run(async () =>
+		finally
 		{
-			await using var db = new AcademyDbContext(options);
-			var handler = new CreateEnrollmentHandler(
-				new MemberRepository(db),
-				new PlanRepository(db),
-				new AcademyUnitRepository(db),
-				new EnrollmentRepository(db),
-				new TimelineService(db, TimeProvider.System),
-				new UnitOfWork(db),
-				new EnrollmentDomainService(),
-				new AcademyUnitConcurrencyService(db),
-				TimeProvider.System);
-
-			return await handler.Handle(
-				new CreateEnrollmentCommand(memberId, planId, branchUnitId, DateOnly.FromDateTime(DateTime.UtcNow)),
-				CancellationToken.None);
-		});
-
-		var deactivateTask = Task.Run(async () =>
-		{
-			await using var db = new AcademyDbContext(options);
-			var handler = new DeactivateAcademyUnitHandler(
-				new AcademyUnitRepository(db),
-				new TimelineService(db, TimeProvider.System),
-				new UnitOfWork(db),
-				new AcademyUnitConcurrencyService(db),
-				TimeProvider.System);
-
-			return await handler.Handle(new DeactivateAcademyUnitCommand(branchUnitId), CancellationToken.None);
-		});
-
-		await Task.WhenAll(enrollTask, deactivateTask);
-
-		var enrollResult = await enrollTask;
-		var deactivateResult = await deactivateTask;
-
-		Assert.True(enrollResult.IsSuccess ^ deactivateResult.IsSuccess);
-
-		await using var verifyDb = new AcademyDbContext(options);
-		var hasActiveEnrollment = await verifyDb.Enrollments.AnyAsync(e => e.HomeUnitId == branchUnitId && e.Status == EEnrollmentStatus.Active);
-		var persistedUnit = await verifyDb.AcademyUnits.IgnoreQueryFilters().SingleAsync(u => u.Id == branchUnitId);
-
-		Assert.False(hasActiveEnrollment && !persistedUnit.Active);
-		await verifyDb.Database.EnsureDeletedAsync();
+			await using var cleanupDb = new AcademyDbContext(options);
+			await cleanupDb.Database.EnsureDeletedAsync();
+		}
 	}
 
 	[Fact]
 	public async Task SqlServer_OppositeCrossTransfers_DoNotDeadlockDueToDeterministicLockOrdering()
 	{
-		var connectionString = GetConnectionString();
-		if (!await IsSqlServerAvailableAsync(connectionString))
+		var baseConnectionString = GetConnectionString();
+		if (!await IsSqlServerAvailableAsync(baseConnectionString))
 			Assert.Fail("SQL Server / LocalDB deve estar disponível para executar o teste de concorrência real.");
 
-		var options = new DbContextOptionsBuilder<AcademyDbContext>().UseSqlServer(connectionString).Options;
+		var options = CreateIsolatedOptions(baseConnectionString);
 		await InitializeDatabaseAsync(options);
 
-		Guid unitAId;
-		Guid unitBId;
-		Guid member1Id;
-		Guid member2Id;
-
-		await using (var seedDb = new AcademyDbContext(options))
+		try
 		{
-			var unitA = new AcademyUnit("UNIT-A", "Unidade A", "33444555000103");
-			var unitB = new AcademyUnit("UNIT-B", "Unidade B", "44555666000114");
-			var user1 = Guid.CreateVersion7();
-			var user2 = Guid.CreateVersion7();
-			seedDb.Users.AddRange(CreateUser(user1), CreateUser(user2));
-			seedDb.AcademyUnits.AddRange(unitA, unitB);
+			Guid unitAId;
+			Guid unitBId;
+			Guid member1Id;
+			Guid member2Id;
 
-			var member1 = new Member(user1, "Aluno 1", "11122233344", new DateOnly(1990, 1, 1), homeUnitId: unitA.Id);
-			var member2 = new Member(user2, "Aluno 2", "55566677788", new DateOnly(1991, 2, 2), homeUnitId: unitB.Id);
-			seedDb.Members.AddRange(member1, member2);
+			await using (var seedDb = new AcademyDbContext(options))
+			{
+				var unitA = new AcademyUnit("UNIT-A", "Unidade A", "33444555000103");
+				var unitB = new AcademyUnit("UNIT-B", "Unidade B", "44555666000114");
+				var user1 = Guid.CreateVersion7();
+				var user2 = Guid.CreateVersion7();
+				seedDb.Users.AddRange(CreateUser(user1), CreateUser(user2));
+				seedDb.AcademyUnits.AddRange(unitA, unitB);
 
-			await seedDb.SaveChangesAsync();
-			unitAId = unitA.Id;
-			unitBId = unitB.Id;
-			member1Id = member1.Id;
-			member2Id = member2.Id;
+				var member1 = new Member(user1, "Aluno 1", "11122233344", new DateOnly(1990, 1, 1), homeUnitId: unitA.Id);
+				var member2 = new Member(user2, "Aluno 2", "55566677788", new DateOnly(1991, 2, 2), homeUnitId: unitB.Id);
+				seedDb.Members.AddRange(member1, member2);
+
+				await seedDb.SaveChangesAsync();
+				unitAId = unitA.Id;
+				unitBId = unitB.Id;
+				member1Id = member1.Id;
+				member2Id = member2.Id;
+			}
+
+			var transfer1 = Task.Run(async () =>
+			{
+				await using var db = new AcademyDbContext(options);
+				var handler = new ChangeMemberHomeUnitHandler(
+					new MemberRepository(db),
+					new AcademyUnitRepository(db),
+					new EnrollmentRepository(db),
+					new MemberTransferDomainService(),
+					new TimelineService(db, TimeProvider.System),
+					new UnitOfWork(db),
+					new AcademyUnitConcurrencyService(db),
+					TimeProvider.System);
+
+				return await handler.Handle(new ChangeMemberHomeUnitCommand(member1Id, unitBId), CancellationToken.None);
+			});
+
+			var transfer2 = Task.Run(async () =>
+			{
+				await using var db = new AcademyDbContext(options);
+				var handler = new ChangeMemberHomeUnitHandler(
+					new MemberRepository(db),
+					new AcademyUnitRepository(db),
+					new EnrollmentRepository(db),
+					new MemberTransferDomainService(),
+					new TimelineService(db, TimeProvider.System),
+					new UnitOfWork(db),
+					new AcademyUnitConcurrencyService(db),
+					TimeProvider.System);
+
+				return await handler.Handle(new ChangeMemberHomeUnitCommand(member2Id, unitAId), CancellationToken.None);
+			});
+
+			var results = await Task.WhenAll(transfer1, transfer2);
+
+			Assert.All(results, r => Assert.True(r.IsSuccess));
+
+			await using var verifyDb = new AcademyDbContext(options);
+			Assert.Equal(unitBId, (await verifyDb.Members.SingleAsync(m => m.Id == member1Id)).HomeUnitId);
+			Assert.Equal(unitAId, (await verifyDb.Members.SingleAsync(m => m.Id == member2Id)).HomeUnitId);
 		}
-
-		var transfer1 = Task.Run(async () =>
+		finally
 		{
-			await using var db = new AcademyDbContext(options);
-			var handler = new ChangeMemberHomeUnitHandler(
-				new MemberRepository(db),
-				new AcademyUnitRepository(db),
-				new EnrollmentRepository(db),
-				new MemberTransferDomainService(),
-				new TimelineService(db, TimeProvider.System),
-				new UnitOfWork(db),
-				new AcademyUnitConcurrencyService(db),
-				TimeProvider.System);
+			await using var cleanupDb = new AcademyDbContext(options);
+			await cleanupDb.Database.EnsureDeletedAsync();
+		}
+	}
 
-			return await handler.Handle(new ChangeMemberHomeUnitCommand(member1Id, unitBId), CancellationToken.None);
-		});
+	[Fact]
+	public async Task SqlServer_ConcurrentSwitchPlanAndMemberTransfer_SerializesAndPreservesUnitInvariant()
+	{
+		var baseConnectionString = GetConnectionString();
+		if (!await IsSqlServerAvailableAsync(baseConnectionString))
+			Assert.Fail("SQL Server / LocalDB deve estar disponível para executar o teste de concorrência real.");
 
-		var transfer2 = Task.Run(async () =>
+		var options = CreateIsolatedOptions(baseConnectionString);
+		await InitializeDatabaseAsync(options);
+
+		try
 		{
-			await using var db = new AcademyDbContext(options);
-			var handler = new ChangeMemberHomeUnitHandler(
-				new MemberRepository(db),
-				new AcademyUnitRepository(db),
-				new EnrollmentRepository(db),
-				new MemberTransferDomainService(),
-				new TimelineService(db, TimeProvider.System),
-				new UnitOfWork(db),
-				new AcademyUnitConcurrencyService(db),
-				TimeProvider.System);
+			Guid unitAId;
+			Guid unitBId;
+			Guid memberId;
+			Guid enrollmentId;
+			Guid newPlanId;
 
-			return await handler.Handle(new ChangeMemberHomeUnitCommand(member2Id, unitAId), CancellationToken.None);
-		});
+			await using (var seedDb = new AcademyDbContext(options))
+			{
+				var unitA = new AcademyUnit("UNIT-SW1", "Unidade Origem Switch", "55666777000125");
+				var unitB = new AcademyUnit("UNIT-SW2", "Unidade Destino Switch", "66777888000136");
+				var userId = Guid.CreateVersion7();
+				seedDb.Users.Add(CreateUser(userId));
+				seedDb.AcademyUnits.AddRange(unitA, unitB);
 
-		var results = await Task.WhenAll(transfer1, transfer2);
+				var member = new Member(userId, "Aluno Race Switch", "44455566677", new DateOnly(1992, 5, 12), homeUnitId: unitA.Id);
+				member.SignParQ(DateTime.UtcNow);
+				var currentPlan = new Plan("Plano Atual Race", 150m, 0m, 3, 5);
+				var targetPlan = new Plan("Plano Novo Race", 220m, 30m, 6, 7);
 
-		Assert.All(results, r => Assert.True(r.IsSuccess));
+				var today = DateOnly.FromDateTime(DateTime.UtcNow);
+				var enrollment = new Enrollment(member.Id, currentPlan.Id, unitA.Id, today, today.AddMonths(3), 150m);
+				enrollment.Installments.Add(new Installment(enrollment.Id, unitA.Id, 1, today, 150m));
 
-		await using var verifyDb = new AcademyDbContext(options);
-		Assert.Equal(unitBId, (await verifyDb.Members.SingleAsync(m => m.Id == member1Id)).HomeUnitId);
-		Assert.Equal(unitAId, (await verifyDb.Members.SingleAsync(m => m.Id == member2Id)).HomeUnitId);
-		await verifyDb.Database.EnsureDeletedAsync();
+				seedDb.Members.Add(member);
+				seedDb.Plans.AddRange(currentPlan, targetPlan);
+				seedDb.Enrollments.Add(enrollment);
+				await seedDb.SaveChangesAsync();
+
+				unitAId = unitA.Id;
+				unitBId = unitB.Id;
+				memberId = member.Id;
+				enrollmentId = enrollment.Id;
+				newPlanId = targetPlan.Id;
+			}
+
+			var readyBarrier = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+			var startGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+			var readyCount = 0;
+
+			void SignalReady()
+			{
+				if (Interlocked.Increment(ref readyCount) == 2)
+					readyBarrier.TrySetResult();
+			}
+
+			var transferTask = Task.Run(async () =>
+			{
+				await using var db = new AcademyDbContext(options);
+				var handler = new ChangeMemberHomeUnitHandler(
+					new MemberRepository(db),
+					new AcademyUnitRepository(db),
+					new EnrollmentRepository(db),
+					new MemberTransferDomainService(),
+					new TimelineService(db, TimeProvider.System),
+					new UnitOfWork(db),
+					new AcademyUnitConcurrencyService(db),
+					TimeProvider.System);
+
+				SignalReady();
+				await startGate.Task;
+
+				return await handler.Handle(new ChangeMemberHomeUnitCommand(memberId, unitBId), CancellationToken.None);
+			});
+
+			var switchTask = Task.Run(async () =>
+			{
+				await using var db = new AcademyDbContext(options);
+				var handler = new SwitchPlanHandler(
+					new EnrollmentRepository(db),
+					new MemberRepository(db),
+					new PlanRepository(db),
+					new AcademyUnitRepository(db),
+					new TimelineService(db, TimeProvider.System),
+					new UnitOfWork(db),
+					new EnrollmentDomainService(),
+					new AcademyUnitConcurrencyService(db),
+					TimeProvider.System);
+
+				SignalReady();
+				await startGate.Task;
+
+				return await handler.Handle(new SwitchPlanCommand(enrollmentId, newPlanId, DateOnly.FromDateTime(DateTime.UtcNow)), CancellationToken.None);
+			});
+
+			await readyBarrier.Task;
+			startGate.TrySetResult();
+			await Task.WhenAll(transferTask, switchTask);
+
+			var transferResult = await transferTask;
+			var switchResult = await switchTask;
+
+			Assert.True(transferResult.IsSuccess, transferResult.Error?.Message);
+			if (!switchResult.IsSuccess)
+				Assert.Equal("Enrollment.ConcurrencyConflict", switchResult.Error!.Code);
+
+			await using var verifyDb = new AcademyDbContext(options);
+			var allEnrollments = await verifyDb.Enrollments
+				.Include(e => e.Installments)
+				.Where(e => e.MemberId == memberId)
+				.ToListAsync();
+
+			var activeEnrollment = Assert.Single(allEnrollments, e => e.Status == EEnrollmentStatus.Active);
+			var finalMember = await verifyDb.Members.SingleAsync(m => m.Id == memberId);
+
+			Assert.Equal(unitBId, finalMember.HomeUnitId);
+			Assert.Equal(unitBId, activeEnrollment.HomeUnitId);
+
+			if (switchResult.IsSuccess)
+			{
+				Assert.Equal(2, allEnrollments.Count);
+				Assert.Equal(6, activeEnrollment.Installments.Count);
+				Assert.All(activeEnrollment.Installments, i =>
+				{
+					Assert.Equal(activeEnrollment.Id, i.EnrollmentId);
+					Assert.Equal(unitBId, i.UnitId);
+				});
+
+				var closedEnrollment = Assert.Single(allEnrollments, e => e.Status == EEnrollmentStatus.Closed);
+				var closedInstallment = Assert.Single(closedEnrollment.Installments);
+				Assert.Equal(EInstallmentStatus.Canceled, closedInstallment.Status);
+				Assert.Equal(unitAId, closedInstallment.UnitId);
+			}
+			else
+			{
+				Assert.Single(allEnrollments);
+				var originalInstallment = Assert.Single(activeEnrollment.Installments);
+				Assert.Equal(unitAId, originalInstallment.UnitId);
+			}
+		}
+		finally
+		{
+			await using var cleanupDb = new AcademyDbContext(options);
+			await cleanupDb.Database.EnsureDeletedAsync();
+		}
 	}
 }
