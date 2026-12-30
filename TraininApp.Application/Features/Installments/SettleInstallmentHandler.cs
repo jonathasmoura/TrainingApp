@@ -31,13 +31,9 @@ public sealed class SettleInstallmentHandler(
 			fingerprint,
 			async ct =>
 			{
-				// Fase 1: Leituras e validações iniciais — honram RequestAborted normalmente
+				// Fase 1: Carrega agregado e valida elegibilidade no domínio antes de consultar projeção de leitura
 				var installment = await installmentRepository.GetWithEnrollmentAsync(command.Id, ct);
 				if (installment is null)
-					return Result<InstallmentDetailDto>.Failure("Installment.NotFound", "Parcela não encontrada.");
-
-				var detail = await installmentReadRepository.GetDetailByIdAsync(command.Id, ct);
-				if (detail is null)
 					return Result<InstallmentDetailDto>.Failure("Installment.NotFound", "Parcela não encontrada.");
 
 				var paidAtUtc = timeProvider.GetUtcNow().UtcDateTime;
@@ -51,6 +47,10 @@ public sealed class SettleInstallmentHandler(
 					return Result<InstallmentDetailDto>.Failure("payment_conflict", ex.Message);
 				}
 
+				var detail = await installmentReadRepository.GetDetailByIdAsync(command.Id, ct);
+				if (detail is null)
+					return Result<InstallmentDetailDto>.Failure("Installment.NotFound", "Parcela não encontrada.");
+
 				// Ponto de não retorno atingido: mutação de domínio validada; efeitos colaterais locais
 				// seguem com janela controlada pela aplicação, isolada de desconexão HTTP.
 				using var commitCts = IrreversibleOperationPolicy.CreateCommitTokenSource(commitTimeout);
@@ -60,6 +60,7 @@ public sealed class SettleInstallmentHandler(
 
 				var settledSnapshot = detail with
 				{
+					UnitId = installment.UnitId,
 					PaymentDate = paidAtUtc,
 					PaymentMethod = command.PaymentMethod,
 					Status = installment.Status

@@ -71,7 +71,7 @@ public sealed class Installment : BaseEntity
 	public void Settle(EPaymentMethod paymentMethod, DateTime paidAtUtc)
 	{
 		if (Status is EInstallmentStatus.Paid or EInstallmentStatus.Canceled)
-			throw new DomainException("Apenas parcelas pendentes podem ser liquidadas.");
+			throw new DomainException("Apenas parcelas pendentes ou vencidas podem ser liquidadas.");
 
 		if (Enrollment is not null &&
 			Enrollment.Status is EEnrollmentStatus.Canceled or EEnrollmentStatus.Closed &&
