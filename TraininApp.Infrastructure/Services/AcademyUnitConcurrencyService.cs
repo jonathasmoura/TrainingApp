@@ -1,10 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using System.Collections.Concurrent;
 using System.Data;
-using TraininApp.Application.Common;
-using TraininApp.Application.Dtos;
 using TraininApp.Application.Interfaces;
-using TraininApp.Domain.Entities;
 using TraininApp.Infrastructure.Persistence;
 
 namespace TraininApp.Infrastructure.Services;

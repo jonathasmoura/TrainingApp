@@ -53,4 +53,10 @@ public sealed class MemberRepository(AcademyDbContext db) : Repository<Member>(d
 
 	public Task<Member?> GetByIdIncludingInactiveAsync(Guid id, CancellationToken cancellationToken = default) =>
 		Db.Members.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+	public Task<Guid?> GetHomeUnitIdAsync(Guid memberId, CancellationToken cancellationToken = default) =>
+		Db.Members.IgnoreQueryFilters().AsNoTracking()
+			.Where(x => x.Id == memberId)
+			.Select(x => (Guid?)x.HomeUnitId)
+			.SingleOrDefaultAsync(cancellationToken);
 }

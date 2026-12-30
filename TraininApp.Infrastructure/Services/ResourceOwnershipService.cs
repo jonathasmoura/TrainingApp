@@ -63,6 +63,17 @@ public sealed class ResourceOwnershipService(AcademyDbContext db) : IResourceOwn
 			await db.Professionals.AnyAsync(professional => professional.Id == professionalId && professional.UserId == userId, cancellationToken);
 	}
 
+	public Task<bool> CanAccessUnitReportAsync(Guid unitId, bool includeFinancials, ClaimsPrincipal principal, CancellationToken cancellationToken = default)
+	{
+		if (principal.IsInRole(AppRoles.Admin))
+			return Task.FromResult(true);
+
+		if (!includeFinancials && principal.IsInRole(AppRoles.Professional))
+			return Task.FromResult(true);
+
+		return Task.FromResult(false);
+	}
+
 	private async Task<bool> CanAccessMemberResourceAsync(
 		ClaimsPrincipal principal,
 		bool allowProfessional,

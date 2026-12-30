@@ -28,7 +28,7 @@ namespace TraininApp.Application.Features.Reports
 					"invalid_date_range",
 					"A data inicial não pode ser posterior à data final.");
 
-			var unit = await academyUnitRepository.GetByIdAsync(query.UnitId, cancellationToken);
+			var unit = await academyUnitRepository.GetByIdIncludingInactiveAsync(query.UnitId, cancellationToken);
 			if (unit is null)
 				return Result<UnitExecutiveSummaryDto>.Failure(
 					"unit_not_found",

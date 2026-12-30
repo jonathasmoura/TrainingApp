@@ -1,7 +1,7 @@
-using Microsoft.EntityFrameworkCore;
 using TraininApp.Application.Abstractions;
 using TraininApp.Application.Common;
 using TraininApp.Application.Dtos;
+using TraininApp.Application.Exceptions;
 using TraininApp.Application.Interfaces;
 using TraininApp.Domain.Common;
 using TraininApp.Domain.Interfaces;
@@ -16,99 +16,104 @@ public sealed class CreateEnrollmentHandler(
 	ITimelineService timelineService,
 	IUnitOfWork unitOfWork,
 	IEnrollmentDomainService enrollmentDomainService,
-	IAcademyUnitConcurrencyService concurrencyService) : ICommandHandler<CreateEnrollmentCommand, Result<EnrollmentDto>>
+	IAcademyUnitConcurrencyService concurrencyService,
+	TimeProvider timeProvider) : ICommandHandler<CreateEnrollmentCommand, Result<EnrollmentDto>>
 {
+	private const int MaxLockStabilizationAttempts = 3;
+
 	public async Task<Result<EnrollmentDto>> Handle(CreateEnrollmentCommand command, CancellationToken cancellationToken)
 	{
-		var initialMember = await memberRepository.GetByIdIncludingInactiveAsync(command.MemberId, cancellationToken);
-		if (initialMember is null)
+		// Fase 1: Descoberta preliminar leve (AsNoTracking) — não popula ChangeTracker
+		var initialMemberHomeUnitId = await memberRepository.GetHomeUnitIdAsync(command.MemberId, cancellationToken);
+		if (initialMemberHomeUnitId is null)
 			return Result<EnrollmentDto>.Failure("Member.NotFound", "Membro não encontrado.");
 
 		var plan = await planRepository.GetByIdIncludingInactiveAsync(command.PlanId, cancellationToken);
 		if (plan is null)
 			return Result<EnrollmentDto>.Failure("Plan.NotFound", "Plano não encontrado.");
 
-		var targetUnitId = command.HomeUnitId ?? initialMember.HomeUnitId;
+		var observedMemberHomeUnitId = initialMemberHomeUnitId.Value;
 
-		return await concurrencyService.ExecuteWithUnitLocksAsync(
-			[targetUnitId],
-			async ct =>
-			{
-				var member = await memberRepository.GetByIdIncludingInactiveAsync(command.MemberId, ct);
-				if (member is null)
-					return Result<EnrollmentDto>.Failure("Member.NotFound", "Membro não encontrado.");
+		for (var attempt = 1; attempt <= MaxLockStabilizationAttempts; attempt++)
+		{
+			var candidateTargetUnitId = command.HomeUnitId ?? observedMemberHomeUnitId;
+			var unitsToLock = new[] { observedMemberHomeUnitId, candidateTargetUnitId };
+			var requiresReacquisition = false;
+			Guid updatedObservedHomeUnitId = observedMemberHomeUnitId;
 
-				var unit = await unitRepository.GetByIdIncludingInactiveAsync(targetUnitId, ct);
-				if (unit is null)
-					return Result<EnrollmentDto>.Failure("AcademyUnit.NotFound", "Unidade acadêmica não encontrada.");
-
-				var hasOngoing = await enrollmentRepository.HasOngoingEnrollmentAsync(member.Id, ct);
-				var today = DateOnly.FromDateTime(DateTime.UtcNow);
-				var startDate = command.StartDate ?? today;
-
-				if (startDate < today)
-					return Result<EnrollmentDto>.Failure("Enrollment.InvalidStartDate", "A data de início não pode ser no passado.");
-
-				try
+			var attemptResult = await concurrencyService.ExecuteWithUnitLocksAsync(
+				unitsToLock,
+				async ct =>
 				{
-					var enrollment = enrollmentDomainService.CreateEnrollment(
-						member: member,
-						plan: plan,
-						unit: unit,
-						startDate: startDate,
-						hasOngoingEnrollment: hasOngoing,
-						today: today);
+					// Fase 2: Releitura rastreada exclusivamente dentro do escopo protegido pelo lock
+					var member = await memberRepository.GetByIdIncludingInactiveAsync(command.MemberId, ct);
+					if (member is null)
+						return Result<EnrollmentDto>.Failure("Member.NotFound", "Membro não encontrado.");
 
-					enrollmentRepository.Add(enrollment);
-					await timelineService.AddEnrollmentCreatedAsync(member.Id, enrollment.Id, ct);
-					await unitOfWork.SaveChangesAsync(ct);
+					if (member.HomeUnitId != observedMemberHomeUnitId)
+					{
+						requiresReacquisition = true;
+						updatedObservedHomeUnitId = member.HomeUnitId;
+						return Result<EnrollmentDto>.Failure("Enrollment.ConcurrencyConflict", "A unidade de origem do membro foi alterada durante a matrícula.");
+					}
 
-					var dto = new EnrollmentDto(
-						Id: enrollment.Id,
-						MemberId: member.Id,
-						MemberName: member.Name,
-						PlanId: plan.Id,
-						PlanName: plan.Name,
-						HomeUnitId: unit.Id,
-						HomeUnitName: unit.Name,
-						StartDate: enrollment.StartDate,
-						EndDate: enrollment.EndDate,
-						AgreedMonthlyAmount: enrollment.AgreedMonthlyAmount,
-						Status: enrollment.Status,
-						Installments: enrollment.Installments
-							.OrderBy(i => i.InstallmentNumber)
-							.Select(i => new InstallmentDto(
-								i.Id,
-								i.UnitId,
-								i.InstallmentNumber,
-								i.DueDate,
-								i.Amount,
-								i.IsCancellationFee,
-								i.PaymentDate,
-								i.PaymentMethod,
-								i.Status))
-							.ToList());
+					var effectiveTargetUnitId = command.HomeUnitId ?? member.HomeUnitId;
+					var unit = await unitRepository.GetByIdIncludingInactiveAsync(effectiveTargetUnitId, ct);
+					if (unit is null)
+						return Result<EnrollmentDto>.Failure("AcademyUnit.NotFound", "Unidade acadêmica não encontrada.");
 
-					return Result<EnrollmentDto>.Success(dto);
-				}
-				catch (DomainException ex)
-				{
-					return Result<EnrollmentDto>.Failure("Enrollment.BusinessRuleViolation", ex.Message);
-				}
-				catch (DbUpdateException ex) when (IsUniqueConstraintViolation(ex))
-				{
-					return Result<EnrollmentDto>.Failure("Enrollment.AlreadyActive", "O membro já possui uma matrícula ativa ou trancada.");
-				}
-			},
-			cancellationToken);
+					var hasOngoing = await enrollmentRepository.HasOngoingEnrollmentAsync(member.Id, ct);
+					var todayLocal = unit.GetLocalDate(timeProvider.GetUtcNow());
+					var startDate = command.StartDate ?? todayLocal;
+
+					if (startDate < todayLocal)
+						return Result<EnrollmentDto>.Failure("Enrollment.InvalidStartDate", "A data de início não pode ser no passado.");
+
+					try
+					{
+						var enrollment = enrollmentDomainService.CreateEnrollment(
+							member: member,
+							plan: plan,
+							unit: unit,
+							startDate: startDate,
+							hasOngoingEnrollment: hasOngoing,
+							today: todayLocal);
+
+						enrollmentRepository.Add(enrollment);
+						await timelineService.AddEnrollmentCreatedAsync(member.Id, enrollment.Id, ct);
+						await unitOfWork.SaveChangesAsync(ct);
+
+						return Result<EnrollmentDto>.Success(EnrollmentDtoMapper.ToDto(enrollment, member, plan, unit));
+					}
+					catch (DomainException ex)
+					{
+						return Result<EnrollmentDto>.Failure("Enrollment.BusinessRuleViolation", ex.Message);
+					}
+					catch (UniqueConstraintViolationException ex) when (IsEnrollmentMemberUniqueViolation(ex))
+					{
+						return Result<EnrollmentDto>.Failure("Enrollment.AlreadyActive", "O membro já possui uma matrícula ativa ou trancada.");
+					}
+					catch (ConcurrencyConflictException ex)
+					{
+						return Result<EnrollmentDto>.Failure("Enrollment.ConcurrencyConflict", ex.Message);
+					}
+				},
+				cancellationToken);
+
+			if (!requiresReacquisition)
+				return attemptResult;
+
+			observedMemberHomeUnitId = updatedObservedHomeUnitId;
+		}
+
+		return Result<EnrollmentDto>.Failure(
+			"Enrollment.ConcurrencyConflict",
+			"Não foi possível estabilizar a unidade do membro devido a transferências simultâneas. Tente novamente.");
 	}
 
-	private static bool IsUniqueConstraintViolation(DbUpdateException ex)
+	private static bool IsEnrollmentMemberUniqueViolation(UniqueConstraintViolationException exception)
 	{
-		var message = ex.InnerException?.Message ?? ex.Message;
-		return message.Contains("IX_Enrollments_MemberId", StringComparison.OrdinalIgnoreCase)
-			|| message.Contains("2601", StringComparison.Ordinal)
-			|| message.Contains("2627", StringComparison.Ordinal);
+		return exception.ConstraintName?.Contains("IX_Enrollments_MemberId", StringComparison.OrdinalIgnoreCase) == true
+			|| exception.ConstraintName?.Contains("Enrollments.MemberId", StringComparison.OrdinalIgnoreCase) == true;
 	}
 }
-

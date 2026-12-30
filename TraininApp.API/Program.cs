@@ -141,7 +141,8 @@ builder.Services.AddSwaggerGen(options =>
 		(Name: "installments", Title: "Parcelas"),
 		(Name: "workout-plans", Title: "Fichas de treino"),
 		(Name: "timeline", Title: "Timeline"),
-		(Name: "academy-units", Title: "Unidades")
+		(Name: "academy-units", Title: "Unidades"),
+		(Name: "reports", Title: "Relatórios")
 	};
 
 	foreach (var definition in definitions)
@@ -159,6 +160,7 @@ builder.Services.AddSwaggerGen(options =>
 			"workout-plans" => "Funcionalidades de criação, consulta e atualização das fichas de treino dos membros.",
 			"timeline" => "Histórico de atividades relacionadas a membros e profissionais, incluindo matrículas, fichas de treino e pagamentos.",
 			"academy-units" => "Funcionalidades de cadastro, consulta, atualização e ativação/desativação das unidades da academia.",
+			"reports" => "Relatórios executivos, financeiros e operacionais consolidados por unidade acadêmica.",
 			_ => "Funcionalidades da aplicação de gerenciamento da academia.",
 		};
 
@@ -190,6 +192,7 @@ builder.Services.AddSwaggerGen(options =>
 		Description = "Enter a valid JWT token using the Bearer scheme."
 	});
 });
+
 builder.Services.AddSignalR();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddScoped<IPaymentNotifier, SignalRPaymentNotifier>();
@@ -285,6 +288,7 @@ if (app.Environment.IsDevelopment())
 		options.SwaggerEndpoint("/swagger/workout-plans/swagger.json", "Fichas de treino");
 		options.SwaggerEndpoint("/swagger/timeline/swagger.json", "Timeline");
 		options.SwaggerEndpoint("/swagger/academy-units/swagger.json", "Unidades");
+		options.SwaggerEndpoint("/swagger/reports/swagger.json", "Relatórios");
 	});
 }
 
