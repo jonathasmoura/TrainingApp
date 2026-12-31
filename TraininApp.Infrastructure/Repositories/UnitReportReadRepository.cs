@@ -89,11 +89,12 @@ public sealed class UnitReportReadRepository(
 			overdueRevenue,
 			checkInsCount);
 	}
+
 	public async Task<UnitFinancialReportDto?> GetUnitFinancialReportAsync(
-	Guid unitId,
-	DateOnly fromDate,
-	DateOnly toDate,
-	CancellationToken cancellationToken = default)
+		Guid unitId,
+		DateOnly fromDate,
+		DateOnly toDate,
+		CancellationToken cancellationToken = default)
 	{
 		var unit = await dbContext.AcademyUnits
 			.IgnoreQueryFilters()
@@ -121,15 +122,14 @@ public sealed class UnitReportReadRepository(
 				PaymentDate = i.PaymentDate!.Value
 			})
 			.ToListAsync(cancellationToken);
-
 		var settledInPeriod = paidCandidates
-			.Where(row =>
-			{
-				var utcOffset = new DateTimeOffset(DateTime.SpecifyKind(row.PaymentDate, DateTimeKind.Utc));
-				var localPaidDate = unit.GetLocalDate(utcOffset);
-				return localPaidDate >= fromDate && localPaidDate <= toDate;
-			})
-			.ToList();
+	.Where(row =>
+	{
+		var utcOffset = new DateTimeOffset(DateTime.SpecifyKind(row.PaymentDate, DateTimeKind.Utc));
+		var localPaidDate = unit.GetLocalDate(utcOffset);
+		return localPaidDate >= fromDate && localPaidDate <= toDate;
+	})
+	.ToList();
 
 		var totalSettledRevenue = settledInPeriod.Sum(x => x.Amount);
 		var cancellationFeeSettledRevenue = settledInPeriod.Where(x => x.IsCancellationFee).Sum(x => x.Amount);
@@ -183,18 +183,19 @@ public sealed class UnitReportReadRepository(
 				installment.IsCancellationFee
 			})
 			.ToListAsync(cancellationToken);
+
 		var overdueInstallments = overdueRows
-	.Select(row => new UnitOverdueInstallmentDto(
-		row.Id,
-		row.EnrollmentId,
-		row.MemberId,
-		row.MemberName,
-		row.InstallmentNumber,
-		row.DueDate,
-		Math.Max(0, todayLocal.DayNumber - row.DueDate.DayNumber),
-		row.Amount,
-		row.IsCancellationFee))
-	.ToList();
+			.Select(row => new UnitOverdueInstallmentDto(
+				row.Id,
+				row.EnrollmentId,
+				row.MemberId,
+				row.MemberName,
+				row.InstallmentNumber,
+				row.DueDate,
+				Math.Max(0, todayLocal.DayNumber - row.DueDate.DayNumber),
+				row.Amount,
+				row.IsCancellationFee))
+			.ToList();
 
 		var totalOverdueRevenue = overdueInstallments.Sum(x => x.Amount);
 		var overdueInstallmentsCount = overdueInstallments.Count;
@@ -248,7 +249,6 @@ public sealed class UnitReportReadRepository(
 
 		var activeEnrollmentsCount = enrollmentStatuses.Count(s => s == EEnrollmentStatus.Active);
 		var frozenEnrollmentsCount = enrollmentStatuses.Count(s => s == EEnrollmentStatus.Frozen);
-
 		var checkInRows = await dbContext.UnitCheckIns
 			.AsNoTracking()
 			.Where(c => c.UnitId == unitId && c.LocalDate >= fromDate && c.LocalDate <= toDate)
@@ -268,6 +268,7 @@ public sealed class UnitReportReadRepository(
 				g.Count(),
 				g.Select(x => x.MemberId).Distinct().Count()))
 			.ToList();
+
 		var minTransferUtc = fromDate.AddDays(-1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
 		var maxTransferUtc = toDate.AddDays(2).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
 		var outboundMarker = $"de '{unitId}'";
@@ -361,6 +362,168 @@ public sealed class UnitReportReadRepository(
 			OutboundTransfersCount: outboundTransfersCount,
 			DailyCheckIns: dailyCheckIns,
 			Transfers: transfers);
+	}
+	public async Task<NetworkExecutiveReportDto> GetNetworkExecutiveReportAsync(
+	DateOnly fromDate,
+	DateOnly toDate,
+	CancellationToken cancellationToken = default)
+	{
+		var units = await dbContext.AcademyUnits
+			.IgnoreQueryFilters()
+			.AsNoTracking()
+			.ToListAsync(cancellationToken);
+
+		if (units.Count == 0)
+		{
+			return new NetworkExecutiveReportDto(
+				FromDate: fromDate,
+				ToDate: toDate,
+				TotalUnitsCount: 0,
+				ActiveUnitsCount: 0,
+				TotalSettledRevenue: 0m,
+				TotalPendingRevenue: 0m,
+				TotalOverdueRevenue: 0m,
+				NetworkDelinquencyRatePercentage: 0m,
+				TotalCheckInsCount: 0,
+				TotalUniqueMembersCheckedInCount: 0,
+				UnitsRanking: []);
+		}
+
+		var unitsById = units.ToDictionary(u => u.Id);
+		var minPaymentUtc = fromDate.AddDays(-1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+		var maxPaymentUtc = toDate.AddDays(2).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+
+		// Ancorado exclusivamente em Installment.UnitId (preserva identidade financeira histórica)
+		var paidCandidates = await dbContext.Installments
+			.AsNoTracking()
+			.Where(i => i.Status == EInstallmentStatus.Paid
+				&& i.PaymentDate != null
+				&& i.PaymentDate >= minPaymentUtc
+				&& i.PaymentDate < maxPaymentUtc)
+			.Select(i => new
+			{
+				i.UnitId,
+				i.Amount,
+				PaymentDate = i.PaymentDate!.Value
+			})
+			.ToListAsync(cancellationToken);
+
+		var settledByUnit = paidCandidates
+			.Where(row =>
+			{
+				if (!unitsById.TryGetValue(row.UnitId, out var unit))
+					return false;
+
+				var utcOffset = new DateTimeOffset(DateTime.SpecifyKind(row.PaymentDate, DateTimeKind.Utc));
+				var localPaidDate = unit.GetLocalDate(utcOffset);
+				return localPaidDate >= fromDate && localPaidDate <= toDate;
+			})
+			.GroupBy(row => row.UnitId)
+			.ToDictionary(g => g.Key, g => g.Sum(x => x.Amount));
+
+		var openInstallments = await dbContext.Installments
+			.AsNoTracking()
+			.Where(i => (i.Status == EInstallmentStatus.Pending || i.Status == EInstallmentStatus.Overdue)
+				&& i.DueDate >= fromDate
+				&& i.DueDate <= toDate)
+			.Select(i => new { i.UnitId, i.Status, i.Amount })
+			.ToListAsync(cancellationToken);
+
+		var pendingByUnit = openInstallments
+			.Where(row => row.Status == EInstallmentStatus.Pending)
+			.GroupBy(row => row.UnitId)
+			.ToDictionary(g => g.Key, g => g.Sum(x => x.Amount));
+
+		var overdueByUnit = openInstallments
+			.Where(row => row.Status == EInstallmentStatus.Overdue)
+			.GroupBy(row => row.UnitId)
+			.ToDictionary(g => g.Key, g => g.Sum(x => x.Amount));
+
+		// Ancorado exclusivamente em UnitCheckIn.UnitId (preserva identidade operacional histórica)
+		var checkIns = await dbContext.UnitCheckIns
+			.AsNoTracking()
+			.Where(c => c.LocalDate >= fromDate && c.LocalDate <= toDate)
+			.Select(c => new { c.UnitId, c.MemberId })
+			.ToListAsync(cancellationToken);
+
+		var checkInsCountByUnit = checkIns
+			.GroupBy(c => c.UnitId)
+			.ToDictionary(g => g.Key, g => g.Count());
+
+		var uniqueMembersByUnit = checkIns
+			.GroupBy(c => c.UnitId)
+			.ToDictionary(g => g.Key, g => g.Select(x => x.MemberId).Distinct().Count());
+
+		var totalSettledRevenue = settledByUnit.Values.Sum();
+		var totalPendingRevenue = pendingByUnit.Values.Sum();
+		var totalOverdueRevenue = overdueByUnit.Values.Sum();
+		var networkCollectibleBase = totalSettledRevenue + totalOverdueRevenue;
+		var networkDelinquencyRate = networkCollectibleBase > 0m
+			? Math.Round((totalOverdueRevenue / networkCollectibleBase) * 100m, 2, MidpointRounding.AwayFromZero)
+			: 0m;
+
+		var totalCheckInsCount = checkIns.Count;
+		var totalUniqueMembersCheckedInCount = checkIns.Select(c => c.MemberId).Distinct().Count();
+
+		var orderedUnits = units
+			.Select(unit =>
+			{
+				var settled = settledByUnit.GetValueOrDefault(unit.Id, 0m);
+				var pending = pendingByUnit.GetValueOrDefault(unit.Id, 0m);
+				var overdue = overdueByUnit.GetValueOrDefault(unit.Id, 0m);
+				var collectible = settled + overdue;
+				var delinquencyRate = collectible > 0m
+					? Math.Round((overdue / collectible) * 100m, 2, MidpointRounding.AwayFromZero)
+					: 0m;
+				var revenueShare = totalSettledRevenue > 0m
+					? Math.Round((settled / totalSettledRevenue) * 100m, 2, MidpointRounding.AwayFromZero)
+					: 0m;
+
+				return new
+				{
+					Unit = unit,
+					Settled = settled,
+					Pending = pending,
+					Overdue = overdue,
+					DelinquencyRate = delinquencyRate,
+					RevenueShare = revenueShare,
+					CheckInsCount = checkInsCountByUnit.GetValueOrDefault(unit.Id, 0),
+					UniqueMembersCount = uniqueMembersByUnit.GetValueOrDefault(unit.Id, 0)
+				};
+			})
+			.OrderByDescending(x => x.Settled)
+			.ThenByDescending(x => x.CheckInsCount)
+			.ThenBy(x => x.Unit.Name, StringComparer.Ordinal)
+			.ToList();
+
+		var ranking = orderedUnits
+			.Select((item, index) => new NetworkUnitRankingItemDto(
+				Rank: index + 1,
+				UnitId: item.Unit.Id,
+				UnitCode: item.Unit.Code,
+				UnitName: item.Unit.Name,
+				IsActive: item.Unit.Active,
+				SettledRevenue: item.Settled,
+				PendingRevenue: item.Pending,
+				OverdueRevenue: item.Overdue,
+				DelinquencyRatePercentage: item.DelinquencyRate,
+				RevenueSharePercentage: item.RevenueShare,
+				CheckInsCount: item.CheckInsCount,
+				UniqueMembersCheckedInCount: item.UniqueMembersCount))
+			.ToList();
+
+		return new NetworkExecutiveReportDto(
+			FromDate: fromDate,
+			ToDate: toDate,
+			TotalUnitsCount: units.Count,
+			ActiveUnitsCount: units.Count(u => u.Active),
+			TotalSettledRevenue: totalSettledRevenue,
+			TotalPendingRevenue: totalPendingRevenue,
+			TotalOverdueRevenue: totalOverdueRevenue,
+			NetworkDelinquencyRatePercentage: networkDelinquencyRate,
+			TotalCheckInsCount: totalCheckInsCount,
+			TotalUniqueMembersCheckedInCount: totalUniqueMembersCheckedInCount,
+			UnitsRanking: ranking);
 	}
 
 	private static Guid? ParseCounterpartyUnitId(string description, bool isInbound, Guid? relatedEntityId)

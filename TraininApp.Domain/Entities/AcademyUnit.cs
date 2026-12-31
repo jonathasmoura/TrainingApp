@@ -1,5 +1,4 @@
 using TraininApp.Domain.Common;
-using TraininApp.Domain.Enums;
 
 namespace TraininApp.Domain.Entities;
 

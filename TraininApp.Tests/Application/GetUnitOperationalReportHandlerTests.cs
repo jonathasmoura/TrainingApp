@@ -1,4 +1,5 @@
 using TraininApp.Application.Dtos;
+using TraininApp.Application.DTOs;
 using TraininApp.Application.Features.Reports;
 using TraininApp.Application.Interfaces;
 using TraininApp.Domain.Entities;
@@ -181,5 +182,8 @@ public sealed class GetUnitOperationalReportHandlerTests
 
 		public Task<UnitOperationalReportDto?> GetUnitOperationalReportAsync(Guid unitId, DateOnly fromDate, DateOnly toDate, CancellationToken cancellationToken = default)
 			=> Task.FromResult(_operationalReports.GetValueOrDefault((unitId, fromDate, toDate)));
+
+		public Task<NetworkExecutiveReportDto> GetNetworkExecutiveReportAsync(DateOnly fromDate, DateOnly toDate, CancellationToken cancellationToken = default)
+			=> Task.FromResult(new NetworkExecutiveReportDto(fromDate, toDate, 0, 0, 0m, 0m, 0m, 0m, 0, 0, []));
 	}
 }
