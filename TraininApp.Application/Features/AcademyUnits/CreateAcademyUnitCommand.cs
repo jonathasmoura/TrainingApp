@@ -1,13 +1,17 @@
 ﻿using TraininApp.Application.Abstractions;
 using TraininApp.Application.Common;
 using TraininApp.Application.Dtos;
+using TraininApp.Domain.Entities;
 
-namespace TraininApp.Application.Features.AcademyUnits
-{
-	public sealed record CreateAcademyUnitCommand(
-		string Code,
-		string Name,
-		string TaxId,
-		string TimeZoneId,
-		Guid? PerformedByUserId = null) : ICommand<Result<AcademyUnitDto>>;
-}
+namespace TraininApp.Application.Features.AcademyUnits;
+
+public sealed record CreateAcademyUnitCommand(
+	string Code,
+	string Name,
+	string TaxId,
+	string TimeZoneId,
+	Guid? PerformedByUserId = null,
+	TimeOnly? OpeningTime = null,
+	TimeOnly? ClosingTime = null,
+	int? MaxSimultaneousCapacity = null,
+	int DefaultSessionDurationMinutes = AcademyUnit.DefaultDwellMinutes) : ICommand<Result<AcademyUnitDto>>;

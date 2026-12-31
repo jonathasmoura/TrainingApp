@@ -1,5 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
-using TraininApp.Application.Abstractions;
+﻿using TraininApp.Application.Abstractions;
 using TraininApp.Application.Common;
 using TraininApp.Application.Dtos;
 using TraininApp.Application.Exceptions;
@@ -28,7 +27,15 @@ namespace TraininApp.Application.Features.AcademyUnits
 			AcademyUnit unit;
 			try
 			{
-				unit = new AcademyUnit(normalizedCode, command.Name, normalizedTaxId, command.TimeZoneId);
+				unit = new AcademyUnit(
+					normalizedCode,
+					command.Name,
+					normalizedTaxId,
+					command.TimeZoneId,
+					command.OpeningTime,
+					command.ClosingTime,
+					command.MaxSimultaneousCapacity,
+					command.DefaultSessionDurationMinutes);
 			}
 			catch (DomainException ex)
 			{
@@ -57,6 +64,18 @@ namespace TraininApp.Application.Features.AcademyUnits
 		}
 
 		internal static AcademyUnitDto ToDto(AcademyUnit unit) =>
-			new(unit.Id, unit.Code, unit.Name, unit.TaxId, unit.TimeZoneId, unit.Active, unit.CreatedAt, unit.UpdatedAt);
+			new(
+				unit.Id,
+				unit.Code,
+				unit.Name,
+				unit.TaxId,
+				unit.TimeZoneId,
+				unit.Active,
+				unit.CreatedAt,
+				unit.UpdatedAt,
+				unit.OpeningTime,
+				unit.ClosingTime,
+				unit.MaxSimultaneousCapacity,
+				unit.DefaultSessionDurationMinutes);
 	}
 }
