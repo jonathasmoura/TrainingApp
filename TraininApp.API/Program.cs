@@ -8,6 +8,7 @@ using TraininApp.API.HealthChecks;
 using TraininApp.API.Options;
 using TraininApp.API.Realtime;
 using TraininApp.API.Swagger;
+using TraininApp.Application;
 using TraininApp.Application.Interfaces;
 using TraininApp.Infrastructure;
 using TraininApp.Infrastructure.Persistence;
@@ -54,28 +55,27 @@ var rateLimitOptions = builder.Configuration.GetSection(RateLimitOptions.Section
 var authenticatedRateLimitOptions = builder.Configuration.GetSection(AuthenticatedRateLimitOptions.SectionName).Get<AuthenticatedRateLimitOptions>() ?? new AuthenticatedRateLimitOptions();
 builder.Services.AddRateLimiter(options =>
 {
-	options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-	options.OnRejected = async (context, cancellationToken) =>
+options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+options.OnRejected = async (context, cancellationToken) =>
+{
+	if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
 	{
-		if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+		context.HttpContext.Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+	}
+
+	var problemDetailsService = context.HttpContext.RequestServices.GetRequiredService<IProblemDetailsService>();
+	await problemDetailsService.WriteAsync(new ProblemDetailsContext
+	{
+		HttpContext = context.HttpContext,
+		ProblemDetails = new ProblemDetails
 		{
-			context.HttpContext.Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+			Status = StatusCodes.Status429TooManyRequests,
+			Title = "Limite de requisições excedido.",
+			Detail = "Tente novamente mais tarde.",
+			Instance = context.HttpContext.Request.Path
 		}
-
-		var problemDetailsService = context.HttpContext.RequestServices.GetRequiredService<IProblemDetailsService>();
-		await problemDetailsService.WriteAsync(new ProblemDetailsContext
-		{
-			HttpContext = context.HttpContext,
-			ProblemDetails = new ProblemDetails
-			{
-				Status = StatusCodes.Status429TooManyRequests,
-				Title = "Limite de requisições excedido.",
-				Detail = "Tente novamente mais tarde.",
-				Instance = context.HttpContext.Request.Path
-			}
-		});
-	};
-
+	});
+};
 	options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
 	{
 		if (context.User.TryGetUserId(out var userId))
@@ -125,12 +125,12 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
 builder.Services.AddOpenApi();
 builder.Services.AddSwaggerGen(options =>
 {
-	options.IncludeXmlComments(Path.Combine(AppContext.BaseDirectory, $"{Assembly.GetExecutingAssembly().GetName().Name}.xml"));
-	options.DocumentFilter<TagDescriptionsDocumentFilter>();
-	options.OperationFilter<AuthorizeOperationFilter>();
+options.IncludeXmlComments(Path.Combine(AppContext.BaseDirectory, $"{Assembly.GetExecutingAssembly().GetName().Name}.xml"));
+options.DocumentFilter<TagDescriptionsDocumentFilter>();
+options.OperationFilter<AuthorizeOperationFilter>();
 
-	var definitions = new[]
-	{
+var definitions = new[]
+{
 		(Name: "auth", Title: "Autenticação"),
 		(Name: "users", Title: "Usuários"),
 		(Name: "members", Title: "Membros"),
@@ -145,33 +145,32 @@ builder.Services.AddSwaggerGen(options =>
 		(Name: "reports", Title: "Relatórios")
 	};
 
-	foreach (var definition in definitions)
+foreach (var definition in definitions)
+{
+	var description = definition.Name switch
 	{
-		var description = definition.Name switch
-		{
-			"auth" => "Funcionalidades de cadastro, login, renovação de token e encerramento de sessão dos usuários.",
-			"users" => "Funcionalidades de consulta e atualização do perfil e da senha do usuário autenticado.",
-			"members" => "Funcionalidades de consulta, atualização e exclusão dos membros cadastrados na academia.",
-			"professionals" => "Funcionalidades de consulta, atualização e exclusão dos profissionais da academia.",
-			"plans" => "Funcionalidades de criação, consulta, atualização e exclusão dos planos de treinamento.",
-			"enrollments" => "Descrição geral: estes endpoints são responsáveis por criar matrículas, alterar o plano contratado e cancelar matrículas de membros da academia.",
-			"exercises" => "Funcionalidades de cadastro, consulta, atualização e exclusão dos exercícios de treinamento.",
-			"installments" => "Funcionalidades de consulta de parcelas pendentes e registro de pagamentos.",
-			"workout-plans" => "Funcionalidades de criação, consulta e atualização das fichas de treino dos membros.",
-			"timeline" => "Histórico de atividades relacionadas a membros e profissionais, incluindo matrículas, fichas de treino e pagamentos.",
-			"academy-units" => "Funcionalidades de cadastro, consulta, atualização e ativação/desativação das unidades da academia.",
-			"reports" => "Relatórios executivos, financeiros e operacionais consolidados por unidade acadêmica.",
-			_ => "Funcionalidades da aplicação de gerenciamento da academia.",
-		};
+		"auth" => "Funcionalidades de cadastro, login, renovação de token e encerramento de sessão dos usuários.",
+		"users" => "Funcionalidades de consulta e atualização do perfil e da senha do usuário autenticado.",
+		"members" => "Funcionalidades de consulta, atualização e exclusão dos membros cadastrados na academia.",
+		"professionals" => "Funcionalidades de consulta, atualização e exclusão dos profissionais da academia.",
+		"plans" => "Funcionalidades de criação, consulta, atualização e exclusão dos planos de treinamento.",
+		"enrollments" => "Descrição geral: estes endpoints são responsáveis por criar matrículas, alterar o plano contratado e cancelar matrículas de membros da academia.",
+		"exercises" => "Funcionalidades de cadastro, consulta, atualização e exclusão dos exercícios de treinamento.",
+		"installments" => "Funcionalidades de consulta de parcelas pendentes e registro de pagamentos.",
+		"workout-plans" => "Funcionalidades de criação, consulta e atualização das fichas de treino dos membros.",
+		"timeline" => "Histórico de atividades relacionadas a membros e profissionais, incluindo matrículas, fichas de treino e pagamentos.",
+		"academy-units" => "Funcionalidades de cadastro, consulta, atualização e ativação/desativação das unidades da academia.",
+		"reports" => "Relatórios executivos, financeiros e operacionais consolidados por unidade acadêmica.",
+		_ => "Funcionalidades da aplicação de gerenciamento da academia.",
+	};
 
-		options.SwaggerDoc(definition.Name, new OpenApiInfo
-		{
-			Title = $"TraininApp API - {definition.Title}",
-			Version = "v1",
-			Description = description
-		});
-	}
-
+	options.SwaggerDoc(definition.Name, new OpenApiInfo
+	{
+		Title = $"TraininApp API - {definition.Title}",
+		Version = "v1",
+		Description = description
+	});
+}
 	options.SwaggerDoc("v1", new OpenApiInfo
 	{
 		Title = "TraininApp API",
@@ -194,6 +193,7 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 builder.Services.AddSignalR();
+builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddScoped<IPaymentNotifier, SignalRPaymentNotifier>();
 builder.Services.AddHostedService<PaymentOutboxProcessor>();

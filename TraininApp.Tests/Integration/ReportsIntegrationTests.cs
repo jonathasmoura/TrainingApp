@@ -54,14 +54,15 @@ public sealed class ReportsIntegrationTests(CustomWebApplicationFactory factory)
 		Assert.Equal(HttpStatusCode.Forbidden, profFinancials.StatusCode);
 		Assert.Equal(HttpStatusCode.OK, profOperations.StatusCode);
 	}
+
 	[Fact]
 	public async Task Admin_CanQueryFinancialsAndOperationsReports_PreservingHistoricalUnitIdentity()
 	{
 		var utcNow = DateTime.UtcNow;
-		var today = DateOnly.FromDateTime(utcNow);
 
 		var unitA = new AcademyUnit($"UN-A-{Guid.NewGuid():N}"[..10], "Unidade A", $"{Random.Shared.Next(10000000, 99999999)}000181");
 		var unitB = new AcademyUnit($"UN-B-{Guid.NewGuid():N}"[..10], "Unidade B", $"{Random.Shared.Next(10000000, 99999999)}000192");
+		var today = unitA.GetLocalDate(utcNow);
 
 		var member = new Member(Guid.CreateVersion7(), "Aluno Relatorio", $"REL-{Guid.NewGuid():N}"[..14], new DateOnly(1992, 3, 10), homeUnitId: unitA.Id);
 		member.SignParQ(utcNow);
@@ -74,7 +75,6 @@ public sealed class ReportsIntegrationTests(CustomWebApplicationFactory factory)
 
 		member.ChangeHomeUnit(unitB.Id, utcNow);
 		enrollment.ChangeHomeUnit(unitB.Id, utcNow);
-
 		await using (var scope = factory.Services.CreateAsyncScope())
 		{
 			var db = scope.ServiceProvider.GetRequiredService<AcademyDbContext>();
