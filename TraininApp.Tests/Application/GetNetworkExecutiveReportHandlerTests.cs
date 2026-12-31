@@ -2,7 +2,6 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using TraininApp.Application.Dtos;
-using TraininApp.Application.DTOs;
 using TraininApp.Application.Features.Reports;
 using TraininApp.Application.Interfaces;
 using TraininApp.Domain.Entities;
@@ -286,6 +285,94 @@ public sealed class GetNetworkExecutiveReportHandlerTests
 		Assert.True(item.IsActive);
 		Assert.Equal(0m, item.RevenueSharePercentage);
 		Assert.Equal(0m, item.DelinquencyRatePercentage);
+	}
+
+	[Fact]
+	public async Task GetNetworkExecutiveReportAsync_RespectsEachUnitTimeZoneAtPeriodBoundariesAndZeroActivityDimensions()
+	{
+		await using var connection = new SqliteConnection("DataSource=:memory:");
+		await connection.OpenAsync();
+		var options = CreateSqliteOptions(connection);
+
+		// Pagamento em 2026-08-01 02:30:00 UTC:
+		// - Em America/Sao_Paulo (-03:00) = 2026-07-31 23:30:00 (entra no limite final de Julho!)
+		// - Em UTC (+00:00) = 2026-08-01 02:30:00 (fica fora de Julho!)
+		var boundaryPaymentUtc = new DateTime(2026, 8, 1, 2, 30, 0, DateTimeKind.Utc);
+		var seedUtc = new DateTime(2026, 7, 15, 12, 0, 0, DateTimeKind.Utc);
+
+		await using (var setupDb = new AcademyDbContext(options))
+		{
+			await setupDb.Database.EnsureCreatedAsync();
+
+			var unitSp = new AcademyUnit("UN-SP", "Unidade Sao Paulo", "11111111000191", "America/Sao_Paulo");
+			var unitUtc = new AcademyUnit("UN-UTC", "Unidade UTC", "22222222000192", "UTC");
+			var user = CreateUser("tz@test.local");
+			var member = new Member(user.Id, "Membro TZ", "12345678901", new DateOnly(1995, 1, 1), homeUnitId: unitSp.Id);
+			var plan = new Plan("Plano TZ", 200m, 0m, 1, 5);
+			var julyStart = new DateOnly(2026, 7, 1);
+
+			var enrollment = new Enrollment(member.Id, plan.Id, unitSp.Id, julyStart, julyStart.AddMonths(1), 200m);
+
+			// Receita sem check-ins em SP (no limite exato 23:30 local de 31/07)
+			var paidSp = new Installment(enrollment.Id, unitSp.Id, 1, julyStart, 500m);
+			paidSp.Settle(EPaymentMethod.Pix, boundaryPaymentUtc);
+
+			// Pagamento no mesmo instante UTC em unidade UTC cai em 01/08 (fora de Julho), mas unidade UTC tem check-in sem receita
+			var paidUtcOutOfJuly = new Installment(enrollment.Id, unitUtc.Id, 2, julyStart, 500m);
+			paidUtcOutOfJuly.Settle(EPaymentMethod.Pix, boundaryPaymentUtc);
+
+			enrollment.Installments.Add(paidSp);
+			enrollment.Installments.Add(paidUtcOutOfJuly);
+
+			setupDb.Users.Add(user);
+			setupDb.AcademyUnits.AddRange(unitSp, unitUtc);
+			setupDb.Members.Add(member);
+			setupDb.Plans.Add(plan);
+			setupDb.Enrollments.Add(enrollment);
+			setupDb.UnitCheckIns.Add(new UnitCheckIn(unitUtc.Id, member.Id, enrollment.Id, new DateTimeOffset(seedUtc), new DateOnly(2026, 7, 15)));
+			await setupDb.SaveChangesAsync();
+		}
+
+		await using var readDb = new AcademyDbContext(options);
+		var repository = new UnitReportReadRepository(readDb, new FixedTimeProvider(new DateTimeOffset(seedUtc)));
+		var report = await repository.GetNetworkExecutiveReportAsync(new DateOnly(2026, 7, 1), new DateOnly(2026, 7, 31));
+
+		var spItem = Assert.Single(report.UnitsRanking, u => u.UnitCode == "UN-SP");
+		Assert.Equal(500m, spItem.SettledRevenue);
+		Assert.Equal(0, spItem.CheckInsCount);
+		Assert.Equal(100.00m, spItem.RevenueSharePercentage);
+
+		var utcItem = Assert.Single(report.UnitsRanking, u => u.UnitCode == "UN-UTC");
+		Assert.Equal(0m, utcItem.SettledRevenue);
+		Assert.Equal(1, utcItem.CheckInsCount);
+		Assert.Equal(0m, utcItem.RevenueSharePercentage);
+	}
+
+	[Fact]
+	public async Task GetNetworkExecutiveReportAsync_TieBreaksDeterministicallyByUnitCodeWhenNameRevenueAndCheckInsMatch()
+	{
+		await using var connection = new SqliteConnection("DataSource=:memory:");
+		await connection.OpenAsync();
+		var options = CreateSqliteOptions(connection);
+		var utcNow = new DateTime(2026, 7, 15, 12, 0, 0, DateTimeKind.Utc);
+
+		await using (var setupDb = new AcademyDbContext(options))
+		{
+			await setupDb.Database.EnsureCreatedAsync();
+
+			var unitB = new AcademyUnit("UN-02", "Unidade Homonima", "11111111000191");
+			var unitA = new AcademyUnit("UN-01", "Unidade Homonima", "22222222000192");
+
+			setupDb.AcademyUnits.AddRange(unitB, unitA);
+			await setupDb.SaveChangesAsync();
+		}
+
+		await using var readDb = new AcademyDbContext(options);
+		var repository = new UnitReportReadRepository(readDb, new FixedTimeProvider(new DateTimeOffset(utcNow)));
+		var report = await repository.GetNetworkExecutiveReportAsync(new DateOnly(2026, 7, 1), new DateOnly(2026, 7, 31));
+
+		Assert.Equal(["UN-01", "UN-02"], report.UnitsRanking.Select(u => u.UnitCode).ToArray());
+		Assert.Equal([1, 2], report.UnitsRanking.Select(u => u.Rank).ToArray());
 	}
 
 	private static ApplicationUser CreateUser(string email) => new()

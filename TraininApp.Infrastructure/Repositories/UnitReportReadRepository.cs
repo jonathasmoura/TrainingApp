@@ -494,6 +494,8 @@ public sealed class UnitReportReadRepository(
 			.OrderByDescending(x => x.Settled)
 			.ThenByDescending(x => x.CheckInsCount)
 			.ThenBy(x => x.Unit.Name, StringComparer.Ordinal)
+			.ThenBy(x => x.Unit.Code, StringComparer.Ordinal)
+			.ThenBy(x => x.Unit.Id)
 			.ToList();
 
 		var ranking = orderedUnits
