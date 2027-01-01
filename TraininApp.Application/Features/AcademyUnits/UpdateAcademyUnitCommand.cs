@@ -15,4 +15,5 @@ public sealed record UpdateAcademyUnitCommand(
 	TimeOnly? OpeningTime = null,
 	TimeOnly? ClosingTime = null,
 	int? MaxSimultaneousCapacity = null,
-	int DefaultSessionDurationMinutes = AcademyUnit.DefaultDwellMinutes) : ICommand<Result<AcademyUnitDto>>;
+	int DefaultSessionDurationMinutes = AcademyUnit.DefaultDwellMinutes,
+	bool ApplyOperationalGovernance = false) : ICommand<Result<AcademyUnitDto>>;

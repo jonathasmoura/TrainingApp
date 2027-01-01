@@ -2,11 +2,9 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using System.Data.Common;
 using System.Reflection;
 using TraininApp.Application.Features.UnitCheckIns;
 using TraininApp.Domain.Entities;
-using TraininApp.Domain.Enums;
 using TraininApp.Domain.Services;
 using TraininApp.Infrastructure.Persistence;
 using TraininApp.Infrastructure.Repositories;
@@ -59,9 +57,9 @@ public sealed class RegisterUnitCheckInGovernanceTests
 		return (AcademyUnit)ctor.Invoke(args[..parameters.Length]);
 	}
 
-	private static RegisterUnitCheckInCommandHandler CreateHandler(AcademyDbContext db, TimeProvider timeProvider)
+	private static RegisterUnitCheckInHandler CreateHandler(AcademyDbContext db, TimeProvider timeProvider)
 	{
-		var ctor = typeof(RegisterUnitCheckInCommandHandler)
+		var ctor = typeof(RegisterUnitCheckInHandler)
 			.GetConstructors(BindingFlags.Public | BindingFlags.Instance)
 			.OrderByDescending(c => c.GetParameters().Length)
 			.First();
@@ -71,7 +69,7 @@ public sealed class RegisterUnitCheckInGovernanceTests
 			? [db, new UnitCheckInRepository(db), new TimelineService(db, timeProvider), new UnitOfWork(db), new AccessControlDomainService(), new AcademyUnitConcurrencyService(db), timeProvider]
 			: [db, new UnitCheckInRepository(db), new TimelineService(db, timeProvider), new UnitOfWork(db), new AccessControlDomainService(), timeProvider];
 
-		return (RegisterUnitCheckInCommandHandler)ctor.Invoke(args);
+		return (RegisterUnitCheckInHandler)ctor.Invoke(args);
 	}
 
 	[Fact]
@@ -284,6 +282,60 @@ public sealed class RegisterUnitCheckInGovernanceTests
 		NormalizedEmail = email.ToUpperInvariant(),
 		SecurityStamp = Guid.NewGuid().ToString()
 	};
+
+	[Fact]
+	public async Task UpdateAcademyUnit_WhenLegacyCallerOmitsGovernance_PreservesExistingOperationalSettings()
+	{
+		await using var connection = new SqliteConnection("DataSource=:memory:");
+		await connection.OpenAsync();
+		var options = CreateSqliteOptions(connection);
+		var utcNow = new DateTimeOffset(2026, 7, 15, 12, 0, 0, TimeSpan.Zero);
+
+		Guid unitId;
+		await using (var setupDb = new AcademyDbContext(options))
+		{
+			await setupDb.Database.EnsureCreatedAsync();
+			var unit = new AcademyUnit(
+				"UN-LEG",
+				"Unidade Original",
+				"44444444000194",
+				AcademyUnit.DefaultTimeZoneId,
+				openingTime: new TimeOnly(6, 30),
+				closingTime: new TimeOnly(21, 30),
+				maxSimultaneousCapacity: 45,
+				defaultSessionDurationMinutes: 75);
+
+			setupDb.AcademyUnits.Add(unit);
+			await setupDb.SaveChangesAsync();
+			unitId = unit.Id;
+		}
+
+		await using (var updateDb = new AcademyDbContext(options))
+		{
+			var handler = new TraininApp.Application.Features.AcademyUnits.UpdateAcademyUnitCommandHandler(
+				new AcademyUnitRepository(updateDb),
+				new TimelineService(updateDb, new FixedTimeProvider(utcNow)),
+				new UnitOfWork(updateDb),
+				new FixedTimeProvider(utcNow));
+
+			// Chamada legada com apenas os 5 parâmetros posicionais originais
+			var result = await handler.Handle(
+				new TraininApp.Application.Features.AcademyUnits.UpdateAcademyUnitCommand(
+					unitId,
+					"UN-LEG",
+					"Unidade Renomeada",
+					"44444444000194",
+					AcademyUnit.DefaultTimeZoneId),
+				CancellationToken.None);
+
+			Assert.True(result.IsSuccess, result.Error?.Message);
+			Assert.Equal("Unidade Renomeada", result.Value!.Name);
+			Assert.Equal(new TimeOnly(6, 30), result.Value.OpeningTime);
+			Assert.Equal(new TimeOnly(21, 30), result.Value.ClosingTime);
+			Assert.Equal(45, result.Value.MaxSimultaneousCapacity);
+			Assert.Equal(75, result.Value.DefaultSessionDurationMinutes);
+		}
+	}
 
 	private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
 	{

@@ -1,6 +1,5 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 using TraininApp.Application.Features.AcademyUnits;
 using TraininApp.Application.Features.Enrollments;
 using TraininApp.Application.Features.Members;
@@ -461,5 +460,127 @@ public sealed class SqlServerAcademyUnitConcurrencyTests
 			await using var cleanupDb = new AcademyDbContext(options);
 			await cleanupDb.Database.EnsureDeletedAsync();
 		}
+	}
+
+	[Fact]
+	public async Task SqlServer_ConcurrentCheckInsAtLastCapacitySlot_SerializesViaDatabaseLockAndAllowsOnlyOne()
+	{
+		var baseConnectionString = GetConnectionString();
+		if (!await IsSqlServerAvailableAsync(baseConnectionString))
+			Assert.Fail("SQL Server / LocalDB deve estar disponível para executar o teste de concorrência real.");
+
+		var options = CreateIsolatedOptions(baseConnectionString);
+		await InitializeDatabaseAsync(options);
+
+		try
+		{
+			var checkInUtc = new DateTimeOffset(2026, 7, 15, 14, 0, 0, TimeSpan.Zero); // 11:00 BRT
+			Guid unitId;
+			Guid member1Id;
+			Guid member2Id;
+
+			await using (var seedDb = new AcademyDbContext(options))
+			{
+				var unit = new AcademyUnit(
+					"UNIT-CAP",
+					"Unidade Capacidade SQL",
+					"77888999000147",
+					AcademyUnit.DefaultTimeZoneId,
+					openingTime: new TimeOnly(6, 0),
+					closingTime: new TimeOnly(22, 0),
+					maxSimultaneousCapacity: 1);
+
+				var user1 = Guid.CreateVersion7();
+				var user2 = Guid.CreateVersion7();
+				seedDb.Users.AddRange(CreateUser(user1), CreateUser(user2));
+				seedDb.AcademyUnits.Add(unit);
+
+				var member1 = new Member(user1, "Aluno Cap 1", "11122233344", new DateOnly(1994, 4, 10), homeUnitId: unit.Id);
+				var member2 = new Member(user2, "Aluno Cap 2", "55566677788", new DateOnly(1995, 5, 11), homeUnitId: unit.Id);
+				member1.SignParQ(checkInUtc.UtcDateTime);
+				member2.SignParQ(checkInUtc.UtcDateTime);
+
+				var plan = new Plan("Plano Cap SQL", 180m, 0m, 1, 5);
+				var todayLocal = unit.GetLocalDate(checkInUtc);
+				var enr1 = new Enrollment(member1.Id, plan.Id, unit.Id, todayLocal, todayLocal.AddMonths(1), 180m);
+				var enr2 = new Enrollment(member2.Id, plan.Id, unit.Id, todayLocal, todayLocal.AddMonths(1), 180m);
+
+				seedDb.Members.AddRange(member1, member2);
+				seedDb.Plans.Add(plan);
+				seedDb.Enrollments.AddRange(enr1, enr2);
+				await seedDb.SaveChangesAsync();
+
+				unitId = unit.Id;
+				member1Id = member1.Id;
+				member2Id = member2.Id;
+			}
+
+			var readyBarrier = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+			var startGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+			var readyCount = 0;
+
+			void SignalReady()
+			{
+				if (Interlocked.Increment(ref readyCount) == 2)
+					readyBarrier.TrySetResult();
+			}
+
+			var fixedTime = new FixedUtcTimeProvider(checkInUtc);
+
+			var task1 = Task.Run(async () =>
+			{
+				await using var db = new AcademyDbContext(options);
+				var handler = new TraininApp.Application.Features.UnitCheckIns.RegisterUnitCheckInHandler(
+					db,
+					new UnitCheckInRepository(db),
+					new TimelineService(db, fixedTime),
+					new UnitOfWork(db),
+					new AccessControlDomainService(),
+					new AcademyUnitConcurrencyService(db),
+					fixedTime);
+
+				SignalReady();
+				await startGate.Task;
+				return await handler.Handle(new TraininApp.Application.Features.UnitCheckIns.RegisterUnitCheckInCommand(unitId, member1Id, null), CancellationToken.None);
+			});
+
+			var task2 = Task.Run(async () =>
+			{
+				await using var db = new AcademyDbContext(options);
+				var handler = new TraininApp.Application.Features.UnitCheckIns.RegisterUnitCheckInHandler(
+					db,
+					new UnitCheckInRepository(db),
+					new TimelineService(db, fixedTime),
+					new UnitOfWork(db),
+					new AccessControlDomainService(),
+					new AcademyUnitConcurrencyService(db),
+					fixedTime);
+
+				SignalReady();
+				await startGate.Task;
+				return await handler.Handle(new TraininApp.Application.Features.UnitCheckIns.RegisterUnitCheckInCommand(unitId, member2Id, null), CancellationToken.None);
+			});
+
+			await readyBarrier.Task;
+			startGate.TrySetResult();
+			var results = await Task.WhenAll(task1, task2);
+
+			var succeeded = Assert.Single(results, r => r.IsSuccess);
+			var rejected = Assert.Single(results, r => !r.IsSuccess);
+			Assert.Equal("unit_capacity_exceeded", rejected.Error?.Code);
+
+			await using var verifyDb = new AcademyDbContext(options);
+			Assert.Equal(1, await verifyDb.UnitCheckIns.CountAsync(c => c.UnitId == unitId));
+		}
+		finally
+		{
+			await using var cleanupDb = new AcademyDbContext(options);
+			await cleanupDb.Database.EnsureDeletedAsync();
+		}
+	}
+
+	private sealed class FixedUtcTimeProvider(DateTimeOffset utcNow) : TimeProvider
+	{
+		public override DateTimeOffset GetUtcNow() => utcNow;
 	}
 }

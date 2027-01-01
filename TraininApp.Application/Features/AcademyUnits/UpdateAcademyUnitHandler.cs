@@ -34,15 +34,20 @@ namespace TraininApp.Application.Features.AcademyUnits
 				return Result<AcademyUnitDto>.Failure("AcademyUnit.InvalidTimeZone", ex.Message);
 			}
 
+			var targetOpeningTime = command.ApplyOperationalGovernance ? command.OpeningTime : unit.OpeningTime;
+			var targetClosingTime = command.ApplyOperationalGovernance ? command.ClosingTime : unit.ClosingTime;
+			var targetMaxCapacity = command.ApplyOperationalGovernance ? command.MaxSimultaneousCapacity : unit.MaxSimultaneousCapacity;
+			var targetSessionDuration = command.ApplyOperationalGovernance ? command.DefaultSessionDurationMinutes : unit.DefaultSessionDurationMinutes;
+
 			// Idempotência: se nenhum campo mudou, evita escrita e duplicação na Timeline
 			if (string.Equals(unit.Code, normalizedCode, StringComparison.Ordinal)
 				&& string.Equals(unit.Name, normalizedName, StringComparison.Ordinal)
 				&& string.Equals(unit.TaxId, normalizedTaxId, StringComparison.Ordinal)
 				&& string.Equals(unit.TimeZoneId, normalizedTimeZone, StringComparison.Ordinal)
-				&& unit.OpeningTime == command.OpeningTime
-				&& unit.ClosingTime == command.ClosingTime
-				&& unit.MaxSimultaneousCapacity == command.MaxSimultaneousCapacity
-				&& unit.DefaultSessionDurationMinutes == command.DefaultSessionDurationMinutes)
+				&& unit.OpeningTime == targetOpeningTime
+				&& unit.ClosingTime == targetClosingTime
+				&& unit.MaxSimultaneousCapacity == targetMaxCapacity
+				&& unit.DefaultSessionDurationMinutes == targetSessionDuration)
 			{
 				return Result<AcademyUnitDto>.Success(CreateAcademyUnitCommandHandler.ToDto(unit));
 			}
@@ -64,10 +69,10 @@ namespace TraininApp.Application.Features.AcademyUnits
 					normalizedTaxId,
 					normalizedTimeZone,
 					timeProvider.GetUtcNow().UtcDateTime,
-					command.OpeningTime,
-					command.ClosingTime,
-					command.MaxSimultaneousCapacity,
-					command.DefaultSessionDurationMinutes);
+					targetOpeningTime,
+					targetClosingTime,
+					targetMaxCapacity,
+					targetSessionDuration);
 				repository.Update(unit);
 				await timelineService.AddAcademyUnitUpdatedAsync(unit.Id, command.PerformedByUserId, cancellationToken);
 				await unitOfWork.SaveChangesAsync(cancellationToken);

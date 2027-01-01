@@ -10,7 +10,7 @@ using TraininApp.Domain.Interfaces;
 
 namespace TraininApp.Application.Features.UnitCheckIns;
 
-public sealed class RegisterUnitCheckInCommandHandler(
+public sealed class RegisterUnitCheckInHandler(
 	IReadOnlyAcademyContext readContext,
 	IUnitCheckInRepository checkInRepository,
 	ITimelineService timelineService,

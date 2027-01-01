@@ -174,4 +174,16 @@ public sealed class AcademyDbContextMappingsTests
 		Assert.Contains(refresh.GetIndexes(), i => i.IsUnique && i.Properties.Select(p => p.Name).SequenceEqual([nameof(RefreshToken.TokenHash)]));
 		Assert.Single(refresh.GetForeignKeys(), fk => fk.PrincipalEntityType.ClrType == typeof(ApplicationUser) && fk.DeleteBehavior == DeleteBehavior.Cascade);
 	}
+
+	[Fact]
+	public void AcademyDbContext_ModelHasNoPendingChanges()
+	{
+		var options = new DbContextOptionsBuilder<AcademyDbContext>()
+			.UseSqlServer("Server=(localdb)\\mssqllocaldb;Database=TraininApp_ModelAudit;Trusted_Connection=True;")
+			.Options;
+
+		using var db = new AcademyDbContext(options);
+
+		Assert.False(db.Database.HasPendingModelChanges());
+	}
 }
