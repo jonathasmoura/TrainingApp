@@ -21,7 +21,7 @@ public sealed class UnitCheckInsController(
 {
 	[HttpPost]
 	[EndpointSummary("Registrar check-in na unidade")]
-	[EndpointDescription("Valida elegibilidade da matrícula, escopo do plano e adimplência para registrar o check-in do membro na unidade.")]
+	[EndpointDescription("Valida elegibilidade da matrícula, escopo do plano, adimplência, horário de funcionamento e capacidade simultânea da unidade.")]
 	public async Task<IActionResult> Register(
 		Guid unitId,
 		[FromBody] RegisterUnitCheckInRequest request,
@@ -75,7 +75,12 @@ public sealed class UnitCheckInsController(
 		{
 			"unit_not_found" or "member_not_found" or "plan_not_found" => StatusCodes.Status404NotFound,
 			"duplicate_check_in" => StatusCodes.Status409Conflict,
-			"member_not_eligible" or "member_parq_invalid" or "enrollment_not_eligible" or "access_denied_by_rule" => StatusCodes.Status422UnprocessableEntity,
+			"member_not_eligible"
+			or "member_parq_invalid"
+			or "enrollment_not_eligible"
+			or "access_denied_by_rule"
+			or "unit_closed"
+			or "unit_capacity_exceeded" => StatusCodes.Status422UnprocessableEntity,
 			_ => StatusCodes.Status400BadRequest
 		};
 

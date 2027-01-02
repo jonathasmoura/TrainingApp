@@ -1,4 +1,7 @@
-﻿namespace TraininApp.API.Contracts.AcademyUnits;
+﻿using TraininApp.Domain.Entities;
+
+namespace TraininApp.API.Contracts.AcademyUnits;
+
 public sealed record AcademyUnitResponse(
 	Guid Id,
 	string Code,
@@ -7,4 +10,8 @@ public sealed record AcademyUnitResponse(
 	string TimeZoneId,
 	bool Active,
 	DateTime CreatedAt,
-	DateTime? UpdatedAt);
+	DateTime? UpdatedAt,
+	TimeOnly? OpeningTime = null,
+	TimeOnly? ClosingTime = null,
+	int? MaxSimultaneousCapacity = null,
+	int DefaultSessionDurationMinutes = AcademyUnit.DefaultDwellMinutes);

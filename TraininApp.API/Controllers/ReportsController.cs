@@ -18,6 +18,22 @@ public sealed class ReportsController(
 	IDispatcher dispatcher,
 	IResourceOwnershipService ownershipService) : ControllerBase
 {
+	[HttpGet("network/summary")]
+	[Authorize(Policy = AuthorizationPolicies.AdminOnly)]
+	[EndpointSummary("Resumo executivo consolidado e ranking da rede")]
+	[EndpointDescription("Consolida receitas liquidada, pendente e vencida, taxa de inadimplência, check-ins e ranking comparativo entre todas as unidades da rede ancorados na unidade histórica geradora.")]
+	public async Task<IActionResult> GetNetworkSummary(
+		[FromQuery] DateOnly? fromDate = null,
+		[FromQuery] DateOnly? toDate = null,
+		CancellationToken cancellationToken = default)
+	{
+		var result = await dispatcher.Query(
+			new GetNetworkExecutiveReportQuery(fromDate, toDate),
+			cancellationToken);
+
+		return result.IsSuccess ? Ok(ToNetworkReportResponse(result.Value!)) : MapError(result.Error!);
+	}
+
 	[HttpGet("units/{unitId:guid}/summary")]
 	[Authorize(Policy = AuthorizationPolicies.AdminOnly)]
 	[EndpointSummary("Resumo executivo operacional e financeiro da unidade")]
@@ -57,6 +73,7 @@ public sealed class ReportsController(
 
 		return result.IsSuccess ? Ok(ToFinancialResponse(result.Value!)) : MapError(result.Error!);
 	}
+
 	[HttpGet("units/{unitId:guid}/operations")]
 	[Authorize(Policy = AuthorizationPolicies.AdminOrProfessional)]
 	[EndpointSummary("Relatório operacional, frequência e transferências da unidade")]
@@ -76,6 +93,32 @@ public sealed class ReportsController(
 
 		return result.IsSuccess ? Ok(ToOperationalResponse(result.Value!)) : MapError(result.Error!);
 	}
+	private static NetworkExecutiveReportResponse ToNetworkReportResponse(NetworkExecutiveReportDto dto) => new(
+	dto.FromDate,
+	dto.ToDate,
+	dto.TotalUnitsCount,
+	dto.ActiveUnitsCount,
+	dto.TotalSettledRevenue,
+	dto.TotalPendingRevenue,
+	dto.TotalOverdueRevenue,
+	dto.NetworkDelinquencyRatePercentage,
+	dto.TotalCheckInsCount,
+	dto.TotalUniqueMembersCheckedInCount,
+	dto.UnitsRanking
+		.Select(u => new NetworkUnitRankingItemResponse(
+			u.Rank,
+			u.UnitId,
+			u.UnitCode,
+			u.UnitName,
+			u.IsActive,
+			u.SettledRevenue,
+			u.PendingRevenue,
+			u.OverdueRevenue,
+			u.DelinquencyRatePercentage,
+			u.RevenueSharePercentage,
+			u.CheckInsCount,
+			u.UniqueMembersCheckedInCount))
+		.ToList());
 
 	private static UnitExecutiveSummaryResponse ToSummaryResponse(UnitExecutiveSummaryDto dto) => new(
 		dto.UnitId,

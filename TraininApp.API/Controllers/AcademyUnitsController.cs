@@ -7,7 +7,7 @@ using TraininApp.Application.Abstractions;
 using TraininApp.Application.Common;
 using TraininApp.Application.Dtos;
 using TraininApp.Application.Features.AcademyUnits;
-using TraininApp.Application.Features.Outbox;
+using TraininApp.Domain.Entities;
 using TraininApp.Infrastructure.Authentication;
 
 namespace TraininApp.API.Controllers;
@@ -55,11 +55,20 @@ public sealed class AcademyUnitsController(IDispatcher dispatcher) : ControllerB
 	[HttpPost]
 	[Authorize(Policy = AuthorizationPolicies.AdminOnly)]
 	[EndpointSummary("Criar unidade")]
-	[EndpointDescription("Cadastra uma nova unidade acadêmica.")]
+	[EndpointDescription("Cadastra uma nova unidade acadêmica com fuso horário, horário de funcionamento e capacidade simultânea.")]
 	public async Task<IActionResult> Create(CreateAcademyUnitRequest request, CancellationToken cancellationToken)
 	{
 		var actorUserId = User.TryGetUserId(out var userId) ? userId : (Guid?)null;
-		var command = new CreateAcademyUnitCommand(request.Code, request.Name, request.TaxId, request.TimeZoneId, actorUserId);
+		var command = new CreateAcademyUnitCommand(
+			request.Code,
+			request.Name,
+			request.TaxId,
+			request.TimeZoneId,
+			actorUserId,
+			request.OpeningTime,
+			request.ClosingTime,
+			request.MaxSimultaneousCapacity,
+			request.DefaultSessionDurationMinutes ?? AcademyUnit.DefaultDwellMinutes);
 		var result = await dispatcher.Send(command, cancellationToken);
 
 		if (!result.IsSuccess)
@@ -72,11 +81,22 @@ public sealed class AcademyUnitsController(IDispatcher dispatcher) : ControllerB
 	[HttpPut("{id:guid}")]
 	[Authorize(Policy = AuthorizationPolicies.AdminOnly)]
 	[EndpointSummary("Atualizar unidade")]
-	[EndpointDescription("Atualiza os dados cadastrais e o fuso horário de uma unidade acadêmica.")]
+	[EndpointDescription("Atualiza os dados cadastrais, fuso horário e parâmetros de governança operacional de uma unidade acadêmica.")]
 	public async Task<IActionResult> Update(Guid id, UpdateAcademyUnitRequest request, CancellationToken cancellationToken)
 	{
 		var actorUserId = User.TryGetUserId(out var userId) ? userId : (Guid?)null;
-		var command = new UpdateAcademyUnitCommand(id, request.Code, request.Name, request.TaxId, request.TimeZoneId, actorUserId);
+		var command = new UpdateAcademyUnitCommand(
+			id,
+			request.Code,
+			request.Name,
+			request.TaxId,
+			request.TimeZoneId,
+			actorUserId,
+			request.OpeningTime,
+			request.ClosingTime,
+			request.MaxSimultaneousCapacity,
+			request.DefaultSessionDurationMinutes ?? AcademyUnit.DefaultDwellMinutes,
+			ApplyOperationalGovernance: true);
 		var result = await dispatcher.Send(command, cancellationToken);
 
 		return result.IsSuccess ? Ok(ToResponse(result.Value!)) : AcademyUnitError(result.Error!);
@@ -105,7 +125,19 @@ public sealed class AcademyUnitsController(IDispatcher dispatcher) : ControllerB
 	}
 
 	private static AcademyUnitResponse ToResponse(AcademyUnitDto unit) =>
-		new(unit.Id, unit.Code, unit.Name, unit.TaxId, unit.TimeZoneId, unit.Active, unit.CreatedAt, unit.UpdatedAt);
+		new(
+			unit.Id,
+			unit.Code,
+			unit.Name,
+			unit.TaxId,
+			unit.TimeZoneId,
+			unit.Active,
+			unit.CreatedAt,
+			unit.UpdatedAt,
+			unit.OpeningTime,
+			unit.ClosingTime,
+			unit.MaxSimultaneousCapacity,
+			unit.DefaultSessionDurationMinutes);
 
 	private IActionResult AcademyUnitError(Error error) => error.Code switch
 	{

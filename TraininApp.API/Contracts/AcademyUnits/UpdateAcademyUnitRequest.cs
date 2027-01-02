@@ -4,5 +4,9 @@
 		string Code,
 		string Name,
 		string TaxId,
-		string TimeZoneId);
+		string TimeZoneId,
+		TimeOnly? OpeningTime = null,
+		TimeOnly? ClosingTime = null,
+		int? MaxSimultaneousCapacity = null,
+		int? DefaultSessionDurationMinutes = null);
 }
