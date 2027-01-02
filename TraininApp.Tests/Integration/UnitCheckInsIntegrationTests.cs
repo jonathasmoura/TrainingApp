@@ -2,9 +2,11 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
 using System.Data.Common;
 using System.IdentityModel.Tokens.Jwt;
@@ -20,14 +22,12 @@ using TraininApp.Domain.Entities;
 using TraininApp.Domain.Enums;
 using TraininApp.Infrastructure.Persistence;
 using Xunit;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace TraininApp.Tests.Integration;
 
-
 public sealed class UnitCheckInsIntegrationTests : IAsyncLifetime
 {
+	private static int _taxIdSequence;
 	private readonly string connectionString;
 	private readonly SqliteConnection keeperConnection;
 	private readonly RelationalCheckInWebApplicationFactory factory;
@@ -210,10 +210,16 @@ public sealed class UnitCheckInsIntegrationTests : IAsyncLifetime
 		await AssertProblemDetailsAsync(response, HttpStatusCode.NotFound);
 	}
 
+	private static string NextUniqueTaxId()
+	{
+		var seq = Interlocked.Increment(ref _taxIdSequence);
+		return $"{seq:D8}000191";
+	}
+
 	private async Task<SeededCheckInScenario> SeedScenarioAsync(EPlanAccessScope scope, bool overdueInstallment = false)
 	{
-		var homeUnit = new AcademyUnit($"HQ-{Guid.NewGuid():N}"[..10], "Unidade Matriz", $"112223330001{Random.Shared.Next(10, 99)}");
-		var branchUnit = new AcademyUnit($"BR-{Guid.NewGuid():N}"[..10], "Unidade Filial", $"445556660001{Random.Shared.Next(10, 99)}");
+		var homeUnit = new AcademyUnit($"HQ-{Guid.NewGuid():N}"[..10], "Unidade Matriz", NextUniqueTaxId());
+		var branchUnit = new AcademyUnit($"BR-{Guid.NewGuid():N}"[..10], "Unidade Filial", NextUniqueTaxId());
 
 		var memberUserId = Guid.CreateVersion7();
 		var memberUser = new ApplicationUser
@@ -314,8 +320,9 @@ public sealed class UnitCheckInsIntegrationTests : IAsyncLifetime
 
 		public Task<PagedResult<TimelineEntryDto>> GetProfessionalTimelineAsync(Guid professionalId, DateTime? fromUtc, DateTime? toUtc, string? eventType, int page, int pageSize, CancellationToken cancellationToken)
 			=> throw new NotSupportedException();
+
 		public Task AddEnrollmentClosedAsync(Guid memberId, Guid enrollmentId, CancellationToken cancellationToken)
-	=> Task.CompletedTask;
+			=> Task.CompletedTask;
 
 		public Task AddParQRenewedAsync(Guid memberId, Guid memberUserId, Guid? performedByUserId, CancellationToken cancellationToken)
 			=> Task.CompletedTask;
@@ -469,3 +476,4 @@ public sealed class UnitCheckInsIntegrationTests : IAsyncLifetime
 		Assert.Equal(0, await db.TimelineEntries.CountAsync(t => t.MemberId == seeded.MemberId));
 	}
 }
+

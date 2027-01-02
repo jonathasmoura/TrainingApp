@@ -163,6 +163,9 @@ namespace TraininApp.Infrastructure.Migrations
                         .HasColumnType("bit")
                         .HasDefaultValue(true);
 
+                    b.Property<TimeOnly?>("ClosingTime")
+                        .HasColumnType("time");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -171,10 +174,21 @@ namespace TraininApp.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<int>("DefaultSessionDurationMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(90);
+
+                    b.Property<int?>("MaxSimultaneousCapacity")
+                        .HasColumnType("int");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
+
+                    b.Property<TimeOnly?>("OpeningTime")
+                        .HasColumnType("time");
 
                     b.Property<string>("TaxId")
                         .IsRequired()

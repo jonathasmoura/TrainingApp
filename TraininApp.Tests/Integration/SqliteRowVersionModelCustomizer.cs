@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using TraininApp.Infrastructure.Persistence;
 
 namespace TraininApp.Tests.Integration;
 

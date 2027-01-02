@@ -1,6 +1,3 @@
-using TraininApp.Domain.Entities;
-using TraininApp.Application.Common;
-
 namespace TraininApp.Application.Interfaces;
 
 public interface IAcademyUnitConcurrencyService

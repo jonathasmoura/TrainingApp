@@ -1,5 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
-using TraininApp.Application.Abstractions;
+﻿using TraininApp.Application.Abstractions;
 using TraininApp.Application.Common;
 using TraininApp.Application.Dtos;
 using TraininApp.Application.Exceptions;
@@ -10,10 +9,10 @@ using TraininApp.Domain.Entities;
 namespace TraininApp.Application.Features.AcademyUnits
 {
 	public sealed class UpdateAcademyUnitCommandHandler(
-	IAcademyUnitRepository repository,
-	ITimelineService timelineService,
-	IUnitOfWork unitOfWork,
-	TimeProvider timeProvider) : ICommandHandler<UpdateAcademyUnitCommand, Result<AcademyUnitDto>>
+		IAcademyUnitRepository repository,
+		ITimelineService timelineService,
+		IUnitOfWork unitOfWork,
+		TimeProvider timeProvider) : ICommandHandler<UpdateAcademyUnitCommand, Result<AcademyUnitDto>>
 	{
 		public async Task<Result<AcademyUnitDto>> Handle(UpdateAcademyUnitCommand command, CancellationToken cancellationToken)
 		{
@@ -35,11 +34,20 @@ namespace TraininApp.Application.Features.AcademyUnits
 				return Result<AcademyUnitDto>.Failure("AcademyUnit.InvalidTimeZone", ex.Message);
 			}
 
+			var targetOpeningTime = command.ApplyOperationalGovernance ? command.OpeningTime : unit.OpeningTime;
+			var targetClosingTime = command.ApplyOperationalGovernance ? command.ClosingTime : unit.ClosingTime;
+			var targetMaxCapacity = command.ApplyOperationalGovernance ? command.MaxSimultaneousCapacity : unit.MaxSimultaneousCapacity;
+			var targetSessionDuration = command.ApplyOperationalGovernance ? command.DefaultSessionDurationMinutes : unit.DefaultSessionDurationMinutes;
+
 			// Idempotência: se nenhum campo mudou, evita escrita e duplicação na Timeline
 			if (string.Equals(unit.Code, normalizedCode, StringComparison.Ordinal)
 				&& string.Equals(unit.Name, normalizedName, StringComparison.Ordinal)
 				&& string.Equals(unit.TaxId, normalizedTaxId, StringComparison.Ordinal)
-				&& string.Equals(unit.TimeZoneId, normalizedTimeZone, StringComparison.Ordinal))
+				&& string.Equals(unit.TimeZoneId, normalizedTimeZone, StringComparison.Ordinal)
+				&& unit.OpeningTime == targetOpeningTime
+				&& unit.ClosingTime == targetClosingTime
+				&& unit.MaxSimultaneousCapacity == targetMaxCapacity
+				&& unit.DefaultSessionDurationMinutes == targetSessionDuration)
 			{
 				return Result<AcademyUnitDto>.Success(CreateAcademyUnitCommandHandler.ToDto(unit));
 			}
@@ -55,7 +63,16 @@ namespace TraininApp.Application.Features.AcademyUnits
 
 			try
 			{
-				unit.Update(normalizedCode, normalizedName, normalizedTaxId, normalizedTimeZone, timeProvider.GetUtcNow().UtcDateTime);
+				unit.Update(
+					normalizedCode,
+					normalizedName,
+					normalizedTaxId,
+					normalizedTimeZone,
+					timeProvider.GetUtcNow().UtcDateTime,
+					targetOpeningTime,
+					targetClosingTime,
+					targetMaxCapacity,
+					targetSessionDuration);
 				repository.Update(unit);
 				await timelineService.AddAcademyUnitUpdatedAsync(unit.Id, command.PerformedByUserId, cancellationToken);
 				await unitOfWork.SaveChangesAsync(cancellationToken);

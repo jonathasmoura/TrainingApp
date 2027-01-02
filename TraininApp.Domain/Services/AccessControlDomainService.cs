@@ -14,7 +14,8 @@ public sealed class AccessControlDomainService : IAccessControlDomainService
 		Plan plan,
 		DateTimeOffset utcNow,
 		int gracePeriodDays = 0,
-		Guid? authorizedByUserId = null)
+		Guid? authorizedByUserId = null,
+		int activeCheckInsInWindowCount = 0)
 	{
 		ArgumentNullException.ThrowIfNull(unit);
 		ArgumentNullException.ThrowIfNull(member);
@@ -24,8 +25,21 @@ public sealed class AccessControlDomainService : IAccessControlDomainService
 		if (gracePeriodDays < 0)
 			throw new DomainException("Os dias de carência não podem ser negativos.");
 
+		if (activeCheckInsInWindowCount < 0)
+			throw new DomainException("A contagem de check-ins ativos na janela não pode ser negativa.");
+
 		if (!unit.Active)
 			throw new DomainException("A unidade informada está inativa e não permite check-in.");
+
+		if (!unit.IsOpenAt(utcNow))
+			throw new UnitOperationalGovernanceException(
+				"unit_closed",
+				$"A unidade '{unit.Name}' está fechada no horário local atual ({unit.GetLocalTime(utcNow):HH:mm}).");
+
+		if (unit.MaxSimultaneousCapacity.HasValue && activeCheckInsInWindowCount >= unit.MaxSimultaneousCapacity.Value)
+			throw new UnitOperationalGovernanceException(
+				"unit_capacity_exceeded",
+				$"A unidade '{unit.Name}' atingiu sua capacidade máxima simultânea ({unit.MaxSimultaneousCapacity.Value} alunos).");
 
 		if (!member.Active)
 			throw new DomainException("O membro está inativo e não possui permissão de acesso.");
@@ -89,4 +103,3 @@ public sealed class AccessControlDomainService : IAccessControlDomainService
 			throw new DomainException("Check-in bloqueado devido à existência de parcela vencida.");
 	}
 }
-

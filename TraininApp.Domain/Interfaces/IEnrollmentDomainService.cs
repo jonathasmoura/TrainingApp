@@ -1,6 +1,4 @@
-using TraininApp.Domain.Common;
 using TraininApp.Domain.Entities;
-using TraininApp.Domain.Enums;
 
 namespace TraininApp.Domain.Interfaces;
 
@@ -13,5 +11,6 @@ public interface IAccessControlDomainService
 		Plan plan,
 		DateTimeOffset utcNow,
 		int gracePeriodDays = 0,
-		Guid? authorizedByUserId = null);
+		Guid? authorizedByUserId = null,
+		int activeCheckInsInWindowCount = 0);
 }

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using TraininApp.Application.Dtos;
+using TraininApp.Application.DTOs;
 using TraininApp.Application.Features.Enrollments;
 using TraininApp.Application.Features.Reports;
 using TraininApp.Application.Interfaces;
@@ -99,7 +100,6 @@ public sealed class GetUnitFinancialReportHandlerTests
 		Assert.Equal(inactiveUnit.Id, result.Value!.UnitId);
 		Assert.Equal(900m, result.Value.TotalSettledRevenue);
 	}
-
 	[Theory]
 	[InlineData(true, false)]
 	[InlineData(false, true)]
@@ -192,6 +192,9 @@ public sealed class GetUnitFinancialReportHandlerTests
 			=> Task.FromResult(_financialReports.GetValueOrDefault((unitId, fromDate, toDate)));
 
 		public Task<UnitOperationalReportDto?> GetUnitOperationalReportAsync(Guid unitId, DateOnly fromDate, DateOnly toDate, CancellationToken cancellationToken = default)
-	=> Task.FromResult<UnitOperationalReportDto?>(null);
+			=> Task.FromResult<UnitOperationalReportDto?>(null);
+
+		public Task<NetworkExecutiveReportDto> GetNetworkExecutiveReportAsync(DateOnly fromDate, DateOnly toDate, CancellationToken cancellationToken = default)
+			=> Task.FromResult(new NetworkExecutiveReportDto(fromDate, toDate, 0, 0, 0m, 0m, 0m, 0m, 0, 0, []));
 	}
 }

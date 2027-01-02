@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using System.Collections.Concurrent;
 using System.Data;
+using System.Reflection;
 using TraininApp.Application.Interfaces;
 using TraininApp.Infrastructure.Persistence;
 
@@ -9,6 +10,7 @@ namespace TraininApp.Infrastructure.Services;
 public sealed class AcademyUnitConcurrencyService(AcademyDbContext db) : IAcademyUnitConcurrencyService
 {
 	private static readonly ConcurrentDictionary<Guid, SemaphoreSlim> InProcessLocks = new();
+	private static readonly ConcurrentDictionary<Type, PropertyInfo?> IsSuccessPropertyCache = new();
 
 	public async Task<TResult> ExecuteWithUnitLocksAsync<TResult>(
 		IEnumerable<Guid> unitIds,
@@ -50,12 +52,19 @@ public sealed class AcademyUnitConcurrencyService(AcademyDbContext db) : IAcadem
 				}
 
 				var result = await action(cancellationToken);
-				await transaction.CommitAsync(cancellationToken);
+
+				if (IsNegativeBusinessResult(result))
+				{
+					await SafeRollbackAsync(transaction);
+					return result;
+				}
+
+				await transaction.CommitAsync(CancellationToken.None);
 				return result;
 			}
 			catch
 			{
-				await transaction.RollbackAsync(cancellationToken);
+				await SafeRollbackAsync(transaction);
 				throw;
 			}
 		}
@@ -79,4 +88,29 @@ public sealed class AcademyUnitConcurrencyService(AcademyDbContext db) : IAcadem
 				acquiredSemaphores[i].Release();
 		}
 	}
+
+	private static bool IsNegativeBusinessResult<TResult>(TResult result)
+	{
+		if (result is null)
+			return false;
+
+		var prop = IsSuccessPropertyCache.GetOrAdd(
+			result.GetType(),
+			static type => type.GetProperty("IsSuccess", BindingFlags.Public | BindingFlags.Instance));
+
+		return prop is not null && prop.PropertyType == typeof(bool) && prop.GetValue(result) is false;
+	}
+
+	private static async Task SafeRollbackAsync(Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction)
+	{
+		try
+		{
+			await transaction.RollbackAsync(CancellationToken.None);
+		}
+		catch
+		{
+			// Preserva a exceção original caso o rollback também falhe; DisposeAsync fará a limpeza final.
+		}
+	}
 }
+

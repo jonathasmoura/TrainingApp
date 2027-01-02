@@ -28,10 +28,10 @@ public sealed class MultiUnitFinancialEndToEndTests(CustomWebApplicationFactory 
 	public async Task FullLifecycle_EnrollmentSettleTransferSwitchPlan_PreservesHistoricalUnitRevenueAndOperationalHistory()
 	{
 		var utcNow = DateTime.UtcNow;
-		var today = DateOnly.FromDateTime(utcNow);
 
 		var unitA = new AcademyUnit($"E2E-A-{Guid.NewGuid():N}"[..10], "Unidade Matriz E2E", $"{Random.Shared.Next(10000000, 99999999)}000181");
 		var unitB = new AcademyUnit($"E2E-B-{Guid.NewGuid():N}"[..10], "Unidade Filial E2E", $"{Random.Shared.Next(10000000, 99999999)}000192");
+		var today = unitA.GetLocalDate(utcNow);
 
 		var member = new Member(
 			userId: Guid.CreateVersion7(),

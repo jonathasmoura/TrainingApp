@@ -7,16 +7,16 @@ using TraininApp.Domain.Common;
 using TraininApp.Domain.Entities;
 using TraininApp.Domain.Enums;
 using TraininApp.Domain.Interfaces;
-using TraininApp.Domain.Services;
 
 namespace TraininApp.Application.Features.UnitCheckIns;
 
-public sealed class RegisterUnitCheckInCommandHandler(
+public sealed class RegisterUnitCheckInHandler(
 	IReadOnlyAcademyContext readContext,
 	IUnitCheckInRepository checkInRepository,
 	ITimelineService timelineService,
 	IUnitOfWork unitOfWork,
 	IAccessControlDomainService accessControlService,
+	IAcademyUnitConcurrencyService concurrencyService,
 	TimeProvider timeProvider) : ICommandHandler<RegisterUnitCheckInCommand, Result<UnitCheckInDto>>
 {
 	public async Task<Result<UnitCheckInDto>> Handle(RegisterUnitCheckInCommand command, CancellationToken cancellationToken)
@@ -32,6 +32,26 @@ public sealed class RegisterUnitCheckInCommandHandler(
 		var utcNow = timeProvider.GetUtcNow();
 		var localDate = unit.GetLocalDate(utcNow);
 
+		if (unit.MaxSimultaneousCapacity.HasValue)
+		{
+			return await concurrencyService.ExecuteWithUnitLocksAsync(
+				[unit.Id],
+				ct => ExecuteCheckInCoreAsync(unit, member, utcNow, localDate, command, enforceCapacityLock: true, ct),
+				cancellationToken);
+		}
+
+		return await ExecuteCheckInCoreAsync(unit, member, utcNow, localDate, command, enforceCapacityLock: false, cancellationToken);
+	}
+
+	private async Task<Result<UnitCheckInDto>> ExecuteCheckInCoreAsync(
+		AcademyUnit unit,
+		Member member,
+		DateTimeOffset utcNow,
+		DateOnly localDate,
+		RegisterUnitCheckInCommand command,
+		bool enforceCapacityLock,
+		CancellationToken cancellationToken)
+	{
 		if (await checkInRepository.ExistsAsync(unit.Id, member.Id, localDate, cancellationToken))
 			return Result<UnitCheckInDto>.Failure("duplicate_check_in", "O membro já realizou check-in nesta unidade hoje.");
 
@@ -57,6 +77,17 @@ public sealed class RegisterUnitCheckInCommandHandler(
 		if (plan is null)
 			return Result<UnitCheckInDto>.Failure("member_not_eligible", "O plano vinculado à matrícula não foi encontrado.");
 
+		var activeCheckInsInWindow = 0;
+		if (enforceCapacityLock)
+		{
+			var windowStartUtc = utcNow.AddMinutes(-unit.DefaultSessionDurationMinutes);
+			activeCheckInsInWindow = await checkInRepository.CountActiveInWindowAsync(
+				unit.Id,
+				windowStartUtc,
+				utcNow,
+				cancellationToken);
+		}
+
 		UnitCheckIn checkIn;
 		try
 		{
@@ -67,7 +98,12 @@ public sealed class RegisterUnitCheckInCommandHandler(
 				plan,
 				utcNow,
 				command.GracePeriodDays,
-				command.AuthorizedByUserId);
+				command.AuthorizedByUserId,
+				activeCheckInsInWindow);
+		}
+		catch (UnitOperationalGovernanceException ex)
+		{
+			return Result<UnitCheckInDto>.Failure(ex.ErrorCode, ex.Message);
 		}
 		catch (ParQInvalidOrExpiredException ex)
 		{
